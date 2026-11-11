@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef } from "react";
 import {
   DEFAULT_ECG_WINDOW_MS,
   ECG_SAMPLE_RATE_HZ,
@@ -59,9 +59,23 @@ const ECGCanvas = memo(function ECGCanvas({
     isDark:true
   });
 
+  const scheduleDraw = useCallback(() => {
+    if (rafRef.current !== null) return;
+
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      const canvas = canvasRef.current;
+      const context = canvas?.getContext("2d", { alpha: false });
+      if (!canvas || !context) return;
+      drawECG(context, canvas, dataRef.current, propsRef.current);
+    });
+  }, []);
+
   useEffect(() => {
-    if (!frozen) dataRef.current = data;
-  }, [data, frozen]);
+    if (frozen) return;
+    dataRef.current = data;
+    scheduleDraw();
+  }, [data, frozen, scheduleDraw]);
 
   useEffect(() => {
     propsRef.current = {
@@ -73,23 +87,33 @@ const ECGCanvas = memo(function ECGCanvas({
       showGrid,
       isDark: document.documentElement.classList.contains("dark"),
     };
-  }, [autoScale, frozen, sampleRateHz, sensitivity, showGrid, windowMs]);
+    scheduleDraw();
+  }, [
+    autoScale,
+    frozen,
+    sampleRateHz,
+    scheduleDraw,
+    sensitivity,
+    showGrid,
+    windowMs,
+  ]);
 
   useEffect(() => {
-  const observer = new MutationObserver(() => {
-    propsRef.current = {
-      ...propsRef.current,
-      isDark: document.documentElement.classList.contains("dark"),
-    };
-  });
+    const observer = new MutationObserver(() => {
+      propsRef.current = {
+        ...propsRef.current,
+        isDark: document.documentElement.classList.contains("dark"),
+      };
+      scheduleDraw();
+    });
 
-  observer.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class"],
-  });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class"],
+    });
 
-  return () => observer.disconnect();
-}, []);
+    return () => observer.disconnect();
+  }, [scheduleDraw]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -106,6 +130,7 @@ const ECGCanvas = memo(function ECGCanvas({
       canvas.height = Math.floor(height * dpr);
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
+      scheduleDraw();
     };
 
     const resizeObserver = new ResizeObserver(resize);
@@ -113,23 +138,17 @@ const ECGCanvas = memo(function ECGCanvas({
     resize();
 
     return () => resizeObserver.disconnect();
-  }, []);
+  }, [scheduleDraw]);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext("2d", { alpha: false });
-    if (!canvas || !context) return;
-
-    const render = () => {
-      drawECG(context, canvas, dataRef.current, propsRef.current);
-      rafRef.current = window.requestAnimationFrame(render);
-    };
-
-    rafRef.current = window.requestAnimationFrame(render);
-    return () => {
-      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
-    };
-  }, []);
+  useEffect(
+    () => () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    },
+    []
+  );
 
      return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 transition-colors duration-200">
@@ -216,21 +235,71 @@ function drawECG(
   context.lineJoin = "round";
   context.lineCap = "round";
 
-  let moved = false;
-  for (let index = 0; index < data.length; index += 1) {
-    const point = data[index];
-    if (point.timestamp < startTime) continue;
+  let firstVisibleIndex = 0;
+  while (
+    firstVisibleIndex < data.length &&
+    data[firstVisibleIndex].timestamp < startTime
+  ) {
+    firstVisibleIndex += 1;
+  }
 
-    const progress = (point.timestamp - startTime) / options.windowMs;
-    const x = left + progress * plotWidth;
-    const millivolts = normalizeEcgValue(point.value);
-    const y = toCanvasY(millivolts, yAxis, top, plotHeight);
+  const visibleCount = data.length - firstVisibleIndex;
+  const bucketCount = Math.max(1, Math.floor(plotWidth));
 
-    if (!moved) {
-      context.moveTo(x, y);
-      moved = true;
-    } else {
-      context.lineTo(x, y);
+  if (visibleCount > bucketCount * 2) {
+    // Downsample for display only. Stored samples are untouched.
+    const minY = new Float64Array(bucketCount);
+    const maxY = new Float64Array(bucketCount);
+    minY.fill(Number.POSITIVE_INFINITY);
+    maxY.fill(Number.NEGATIVE_INFINITY);
+
+    for (let index = firstVisibleIndex; index < data.length; index += 1) {
+      const point = data[index];
+      const progress = (point.timestamp - startTime) / options.windowMs;
+      const x = left + progress * plotWidth;
+      const bucket = Math.min(
+        bucketCount - 1,
+        Math.max(0, Math.floor(((x - left) / plotWidth) * bucketCount))
+      );
+      const y = toCanvasY(
+        normalizeEcgValue(point.value),
+        yAxis,
+        top,
+        plotHeight
+      );
+
+      if (y < minY[bucket]) minY[bucket] = y;
+      if (y > maxY[bucket]) maxY[bucket] = y;
+    }
+
+    let moved = false;
+    for (let bucket = 0; bucket < bucketCount; bucket += 1) {
+      if (!Number.isFinite(minY[bucket])) continue;
+
+      const x = left + ((bucket + 0.5) / bucketCount) * plotWidth;
+      if (!moved) {
+        context.moveTo(x, minY[bucket]);
+        moved = true;
+      } else {
+        context.lineTo(x, minY[bucket]);
+      }
+      context.lineTo(x, maxY[bucket]);
+    }
+  } else {
+    let moved = false;
+    for (let index = firstVisibleIndex; index < data.length; index += 1) {
+      const point = data[index];
+      const progress = (point.timestamp - startTime) / options.windowMs;
+      const x = left + progress * plotWidth;
+      const millivolts = normalizeEcgValue(point.value);
+      const y = toCanvasY(millivolts, yAxis, top, plotHeight);
+
+      if (!moved) {
+        context.moveTo(x, y);
+        moved = true;
+      } else {
+        context.lineTo(x, y);
+      }
     }
   }
   context.stroke();

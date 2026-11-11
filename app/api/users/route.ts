@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { adminAuth, adminDb } from "@/lib/firebase-admin";
+import { requireActiveUser } from "@/lib/server-auth";
 import { isUserRole } from "@/lib/permissions";
 
 export const runtime = "nodejs";
@@ -11,23 +12,12 @@ type CreateUserBody = {
   readonly role?: unknown;
 };
 
-const getBearerToken = (request: NextRequest): string | null => {
-  const header = request.headers.get("authorization");
-  if (!header?.startsWith("Bearer ")) return null;
-  return header.slice("Bearer ".length);
-};
-
 const getTrimmedString = (value: unknown): string =>
   typeof value === "string" ? value.trim() : "";
 
-const forbidden = () =>
-  NextResponse.json({ error: "Only master users can create users." }, { status: 403 });
-
 export async function POST(request: NextRequest) {
-  const token = getBearerToken(request);
-  if (!token) {
-    return NextResponse.json({ error: "Missing authorization token." }, { status: 401 });
-  }
+  const auth = await requireActiveUser(request, "createUsers");
+  if (!auth.ok) return auth.response;
 
   let body: CreateUserBody;
   try {
@@ -53,18 +43,6 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    const requesterSnapshot = await adminDb
-      .ref(`users/${decodedToken.uid}`)
-      .get();
-    const requester = requesterSnapshot.val() as
-      | { role?: unknown; status?: unknown }
-      | null;
-
-    if (requester?.role !== "master" || requester.status === "inactive") {
-      return forbidden();
-    }
-
     const createdUser = await adminAuth.createUser({
       displayName,
       email,
@@ -102,10 +80,6 @@ export async function POST(request: NextRequest) {
       typeof error === "object" && error !== null && "code" in error
         ? String(error.code)
         : "";
-
-    if (code === "auth/id-token-expired" || code === "auth/argument-error") {
-      return NextResponse.json({ error: "Invalid authorization token." }, { status: 401 });
-    }
 
     if (code === "auth/email-already-exists") {
       return NextResponse.json({ error: "Email is already registered." }, { status: 409 });

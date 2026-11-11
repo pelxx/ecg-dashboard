@@ -10,6 +10,7 @@ type Props = {
   readonly onView: (report: RecordingItem) => void;
   readonly onDelete: (report: RecordingItem) => void;
   readonly deletingKey: string | null;
+  readonly canDelete: boolean;
 };
 
 export default function ReportsTable({
@@ -18,6 +19,7 @@ export default function ReportsTable({
   onView,
   onDelete,
   deletingKey,
+  canDelete,
 }: Props) {
   return (
     <MedicalCard title="Recording History">
@@ -61,6 +63,7 @@ export default function ReportsTable({
                   onView={onView}
                   onDelete={onDelete}
                   deleting={deletingKey === report.key}
+                  canDelete={canDelete}
                 />
               ))
             )}

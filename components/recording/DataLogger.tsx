@@ -111,22 +111,24 @@ const DataLogger = memo(function DataLogger({
     }
   };
 
-  const secondaryButton =
-    "rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-3 py-2 text-xs text-[var(--foreground)] transition-colors hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50";
-
   return (
     <MedicalCard title="Data Logger">
       <div className="mb-3 grid grid-cols-1 gap-2 md:grid-cols-[1fr_auto_auto]">
         <input
+          name="recordSearch"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search records"
+          aria-label="Search records"
+          autoComplete="off"
           className="field-input"
         />
 
         <select
+          name="recordFilter"
           value={filter}
           onChange={(event) => setFilter(event.target.value as FilterKey)}
+          aria-label="Filter records"
           className="field-input"
         >
           <option value="all">All</option>
@@ -135,8 +137,10 @@ const DataLogger = memo(function DataLogger({
         </select>
 
         <select
+          name="recordSort"
           value={sortKey}
           onChange={(event) => setSortKey(event.target.value as SortKey)}
+          aria-label="Sort records"
           className="field-input"
         >
           <option value="createdAt">Created Date</option>

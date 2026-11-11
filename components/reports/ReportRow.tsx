@@ -12,6 +12,7 @@ type Props = {
   readonly onView: (report: RecordingItem) => void;
   readonly onDelete: (report: RecordingItem) => void;
   readonly deleting: boolean;
+  readonly canDelete: boolean;
 };
 
 export default function ReportRow({
@@ -19,6 +20,7 @@ export default function ReportRow({
   onView,
   onDelete,
   deleting,
+  canDelete,
 }: Props) {
   return (
     <tr className="border-b border-[var(--border)] transition-colors hover:bg-[var(--surface-secondary)]">
@@ -27,10 +29,9 @@ export default function ReportRow({
       </td>
 
       <td className="px-4 py-3 text-[var(--text-secondary)]">
-        {format(
-          new Date(report.createdAt),
-          "dd MMM yyyy HH:mm:ss"
-        )}
+        {report.createdAt
+          ? format(new Date(report.createdAt), "dd MMM yyyy HH:mm:ss")
+          : "--"}
       </td>
 
       <td className="px-4 py-3 text-right text-[var(--foreground)]">
@@ -53,16 +54,18 @@ export default function ReportRow({
             <EyeIcon className="h-4 w-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => onDelete(report)}
-            disabled={deleting}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-[var(--danger)] text-white transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Delete recording"
-            title="Delete recording"
-          >
-            <TrashIcon className="h-4 w-4" />
-          </button>
+          {canDelete && (
+            <button
+              type="button"
+              onClick={() => onDelete(report)}
+              disabled={deleting}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md bg-[var(--danger)] text-white transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--danger)] disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Delete recording"
+              title="Delete recording"
+            >
+              <TrashIcon className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </td>
     </tr>

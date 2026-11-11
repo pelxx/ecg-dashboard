@@ -1,6 +1,7 @@
 import {
   equalTo,
   get,
+  limitToLast,
   onValue,
   orderByChild,
   push,
@@ -50,7 +51,14 @@ export interface DeviceRecordingStatus {
   readonly recordKey?: string;
 }
 
-type RawRecording = Omit<RecordingItem, "key">;
+type RawRecording = {
+  readonly createdAt?: unknown;
+  readonly note?: unknown;
+  readonly deviceId?: unknown;
+  readonly durationMs?: unknown;
+  readonly sampleCount?: unknown;
+  readonly sampleRateHz?: unknown;
+};
 type RawDeviceRecordingStatus = {
   readonly isRecording?: unknown;
   readonly recordingKey?: unknown;
@@ -100,9 +108,47 @@ const toRawChunk = (chunk: RecordingChunk): RawEcgRecordData[string] => ({
   sampleIntervalMs: chunk.sampleIntervalMs,
 });
 
+const toFiniteTimestamp = (value: unknown): number => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return 0;
+};
+
+const toOptionalNumber = (value: unknown): number | undefined => {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+};
+
+/**
+ * Projects record metadata explicitly. This prevents the full `data`
+ * waveform subtree from being retained in the Reports/DataLogger list state.
+ */
+const normalizeRecording = (key: string, value: RawRecording): RecordingItem => ({
+  key,
+  createdAt: toFiniteTimestamp(value.createdAt),
+  note:
+    typeof value.note === "string" && value.note.trim()
+      ? value.note
+      : "ECG Recording",
+  deviceId:
+    typeof value.deviceId === "string" && value.deviceId.trim()
+      ? value.deviceId
+      : "unknown",
+  durationMs: toOptionalNumber(value.durationMs),
+  sampleCount: toOptionalNumber(value.sampleCount),
+  sampleRateHz: toOptionalNumber(value.sampleRateHz),
+});
+
 const mapRecordings = (data: Record<string, RawRecording>): RecordingItem[] =>
   Object.entries(data)
-    .map(([key, value]) => ({ key, ...value }))
+    .map(([key, value]) => normalizeRecording(key, value ?? {}))
     .sort((a, b) => b.createdAt - a.createdAt);
 
 export const subscribeDeviceRecordings = (
@@ -121,11 +167,17 @@ export const subscribeDeviceRecordings = (
 
 export const subscribeAllRecordings = (
   onRecords: (records: readonly RecordingItem[]) => void,
-  onError?: (error: Error) => void
+  onError?: (error: Error) => void,
+  limit = 0
 ): (() => void) => {
   const recordsRef = ref(rtdb, "records");
+  const target =
+    limit > 0
+      ? query(recordsRef, orderByChild("createdAt"), limitToLast(limit))
+      : recordsRef;
+
   return onValue(
-    recordsRef,
+    target,
     (snapshot) => onRecords(mapRecordings((snapshot.val() || {}) as Record<string, RawRecording>)),
     (error) => onError?.(error)
   );
@@ -246,13 +298,7 @@ export const getRecording = async (recordKey: string): Promise<RecordingWithData
 
   const value = snapshot.val() as RawRecording & { readonly data?: RawEcgRecordData };
   return {
-    key: recordKey,
-    createdAt: value.createdAt,
-    note: value.note,
-    deviceId: value.deviceId,
-    durationMs: value.durationMs,
-    sampleCount: value.sampleCount,
-    sampleRateHz: value.sampleRateHz,
+    ...normalizeRecording(recordKey, value),
     data: value.data ?? {},
   };
 };

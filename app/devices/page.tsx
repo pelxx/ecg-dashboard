@@ -90,11 +90,16 @@ const handleManualSave = useCallback(
   
 
   const handleResetDevice = useCallback(
-    (deviceId: string) => {
-      publish(`devices/${deviceId}/commands`, {
-        command: "reset",
-        requestedAt: Date.now(),
-      });
+    async (deviceId: string) => {
+      try {
+        await publish(`devices/${deviceId}/commands`, {
+          command: "reset",
+          requestedAt: Date.now(),
+        });
+      } catch (error) {
+        console.error("Failed to publish reset command:", error);
+        alert("Gagal mengirim perintah reset ke perangkat.");
+      }
     },
     [publish]
   );

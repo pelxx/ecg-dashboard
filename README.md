@@ -21,7 +21,7 @@ Aplikasi web untuk memantau perangkat ECG secara realtime. Dashboard menerima te
 - Firebase Authentication dan Realtime Database
 - Firebase Admin SDK untuk API pengelolaan user
 - MQTT over WebSocket (`mqtt`)
-- uPlot untuk visualisasi sinyal
+- Canvas API untuk visualisasi sinyal
 
 ## Persyaratan
 
@@ -77,13 +77,24 @@ FIREBASE_CLIENT_EMAIL=
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
 FIREBASE_DATABASE_URL=
 
-# MQTT — broker harus menyediakan endpoint WebSocket/WSS
+# MQTT — koneksi langsung browser ke broker (WSS)
+# Akun subscriber khusus; ACL hanya boleh mengizinkan subscribe ke topik ECG/status.
 NEXT_PUBLIC_MQTT_BROKER_URL=
-NEXT_PUBLIC_MQTT_USERNAME=
-NEXT_PUBLIC_MQTT_PASSWORD=
+NEXT_PUBLIC_MQTT_SUBSCRIBE_USERNAME=
+NEXT_PUBLIC_MQTT_SUBSCRIBE_PASSWORD=
+
+# Opsional: akun publisher terpisah, ACL hanya devices/+/commands.
+# Reset tetap nonaktif kecuali flag di bawah bernilai true.
+NEXT_PUBLIC_MQTT_PUBLISH_USERNAME=
+NEXT_PUBLIC_MQTT_PUBLISH_PASSWORD=
+NEXT_PUBLIC_MQTT_RESET_PUBLISH_ENABLED=false
 ```
 
 Variabel `NEXT_PUBLIC_*` tersedia di sisi browser. Jangan masukkan private key atau kredensial rahasia server ke variabel dengan awalan tersebut. `FIREBASE_PRIVATE_KEY` perlu menyimpan baris baru sebagai `\n`; aplikasi mengubahnya kembali saat inisialisasi Firebase Admin.
+
+MQTT terhubung langsung dari browser ke Avisha melalui WSS. Browser hanya boleh memakai akun subscriber khusus yang ACL-nya dibatasi ke `ECG_TA/ecg/+/realtime` dan `ECG_TA/devices/+/status`. Jangan memakai kredensial ESP32, akun admin, atau akun dengan izin publish luas di `NEXT_PUBLIC_*`.
+
+Reset perangkat memakai akun publisher terpisah dan hanya diaktifkan jika `NEXT_PUBLIC_MQTT_RESET_PUBLISH_ENABLED=true`. Akun publisher tersebut harus dibatasi ke topik `devices/{deviceId}/commands`. Karena kredensial browser dapat diakses oleh pengguna, ACL broker adalah batas keamanan utama; aplikasi tidak dapat menegakkan ACL. Nama lama `NEXT_PUBLIC_MQTT_BROKER` masih dibaca sebagai fallback URL, tetapi `NEXT_PUBLIC_MQTT_BROKER_URL` lebih disarankan.
 
 ## MQTT
 
@@ -116,7 +127,7 @@ Perintah reset perangkat dipublikasikan oleh dashboard ke `devices/{deviceId}/co
 }
 ```
 
-Pastikan perangkat dan ACL broker mendukung topik serta format tersebut. URL broker dapat diubah lewat `NEXT_PUBLIC_MQTT_BROKER_URL`.
+Pastikan perangkat dan ACL broker mendukung topik serta format tersebut. URL broker diatur lewat `NEXT_PUBLIC_MQTT_BROKER_URL` (atau fallback lama `NEXT_PUBLIC_MQTT_BROKER`).
 
 ## Firebase dan hak akses
 
@@ -125,8 +136,9 @@ Pastikan perangkat dan ACL broker mendukung topik serta format tersebut. URL bro
 3. Siapkan service account untuk server API dan isi variabel Firebase Admin. Private key hanya digunakan di server.
 4. Buat akun pengguna melalui Firebase Authentication dan siapkan profil role di Realtime Database pada `users/{uid}`. Aplikasi memakai role `master`, `doctor`, dan `nurse`; profil nonaktif (`status: "inactive"`) tidak dapat membuat user melalui API.
 5. Atur Firebase Database Rules agar hanya pengguna terautentikasi dan berwenang dapat membaca atau menulis data. Pemeriksaan izin di UI bukan pengganti aturan keamanan database.
+6. File `database.rules.json` disediakan sebagai aturan least-privilege yang harus ditinjau dan dideploy secara manual. File lokal ini **tidak otomatis** menggambarkan aturan yang sedang aktif di Firebase.
 
-API `POST /api/users` memverifikasi Firebase ID token dan mengizinkan pembuatan user hanya untuk pengguna dengan role `master` yang aktif.
+API `POST /api/users` memverifikasi Firebase ID token dan mengizinkan pembuatan user hanya untuk pengguna dengan role `master` yang aktif. Perubahan role/status dan penonaktifan akun dilakukan melalui `PATCH /api/users/{uid}`; endpoint ini juga menonaktifkan akun Firebase Authentication melalui Admin SDK. Pengguna dengan status `inactive` ditolak oleh UI dan oleh seluruh endpoint server.
 
 ## Halaman aplikasi
 

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useReports } from "@/hooks/useReports";
+import { useAuth } from "@/hooks/useAuth";
 import ReportsToolbar, {
   type ReportDateFilter,
   type ReportSortOrder,
@@ -31,7 +32,18 @@ const getDateFilterStart = (filter: ReportDateFilter): number | null => {
 };
 
 export default function ReportsView() {
-  const { records, loading, error } = useReports();
+  const {
+    records,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    retry,
+  } = useReports();
+  const { permissions } = useAuth();
+  const canDelete = Boolean(permissions?.deleteRecordings);
+  const canDownload = Boolean(permissions?.downloadRecordings);
 
   const [selectedReport, setSelectedReport] =
     useState<RecordingItem | null>(null);
@@ -64,6 +76,11 @@ export default function ReportsView() {
   }, [dateFilter, records, searchTerm, sortOrder]);
 
   const handleDelete = async (report: RecordingItem) => {
+    if (!canDelete) {
+      alert("You do not have permission to delete recordings.");
+      return;
+    }
+
     if (
       !window.confirm(
         `Delete recording from ${report.deviceId}? This cannot be undone.`
@@ -127,8 +144,15 @@ export default function ReportsView() {
         </div>
 
         <MedicalCard title="Reports Error">
-          <div className="py-12 text-center text-sm text-[var(--danger)]">
-            {error}
+          <div className="space-y-4 py-12 text-center text-sm text-[var(--danger)]">
+            <p>{error}</p>
+            <button
+              type="button"
+              onClick={retry}
+              className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80"
+            >
+              Retry
+            </button>
           </div>
         </MedicalCard>
       </section>
@@ -168,7 +192,21 @@ export default function ReportsView() {
         onView={(report) => setSelectedReport(report)}
         onDelete={handleDelete}
         deletingKey={deletingKey}
+        canDelete={canDelete}
       />
+
+      {hasMore && (
+        <div className="flex justify-center">
+          <button
+            type="button"
+            onClick={loadMore}
+            disabled={loadingMore}
+            className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loadingMore ? "Loading more..." : "Load more recordings"}
+          </button>
+        </div>
+      )}
 
       <ReportDetailModal
         report={selectedReport}
@@ -176,6 +214,8 @@ export default function ReportsView() {
         onClose={() => setSelectedReport(null)}
         onDelete={handleDelete}
         deleting={deletingKey === selectedReport?.key}
+        canDelete={canDelete}
+        canDownload={canDownload}
       />
     </section>
   );

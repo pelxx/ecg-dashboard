@@ -1,9 +1,9 @@
 "use client";
 
-import type { MouseEvent } from "react";
 import type { DeviceCard } from "@/types/device";
 import StatusBadge from "@/components/common/StatusBadge";
 import AssignmentModal from "@/components/device/AssignmentModal";
+import { DEVICE_OFFLINE_THRESHOLD_MS } from "@/constants/device";
 
 type Props = {
   readonly devices: readonly DeviceCard[];
@@ -42,6 +42,7 @@ export default function DeviceListView({
 
         {canManageAssignments && (
           <button
+            type="button"
             onClick={() => onOpenAssignment(null)}
             className="w-fit rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-85"
           >
@@ -56,51 +57,69 @@ export default function DeviceListView({
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {devices.map((device) => {
-          const activity = lastDeviceActivity[device.key] ?? device.lastSeen;
-          const online = Boolean(activity && Date.now() - activity < 10000);
+      {devices.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface)] p-10 text-center">
+          <p className="text-base font-semibold text-[var(--foreground)]">
+            Belum ada perangkat
+          </p>
+          <p className="mx-auto mt-2 max-w-md text-sm text-[var(--text-secondary)]">
+            Perangkat akan muncul di sini setelah mengirim telemetri ke broker.
+            {canManageAssignments
+              ? " Gunakan tombol Create Assignment untuk menambahkan pasien."
+              : ""}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {devices.map((device) => {
+            const activity = lastDeviceActivity[device.key] ?? device.lastSeen;
+            const online = Boolean(
+              activity &&
+                Date.now() - activity < DEVICE_OFFLINE_THRESHOLD_MS
+            );
 
-          return (
-            <button
-              key={device.key}
-              onClick={() => onOpenDevice(device.key)}
-              className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition-colors hover:border-[var(--primary)]"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="truncate text-lg font-semibold text-[var(--foreground)]">
-                    {device.nama}
-                  </h2>
-                  <p className="text-sm text-[var(--text-secondary)]">
-                    {device.jenis_kelamin} - {device.umur} tahun
-                  </p>
-                  <p className="mt-2 font-mono text-xs text-[var(--text-secondary)]">
-                    {device.deviceId}
-                  </p>
+            return (
+              <div
+                key={device.key}
+                className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 transition-colors hover:border-[var(--primary)]"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onOpenDevice(device.key)}
+                    className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+                  >
+                    <h2 className="truncate text-lg font-semibold text-[var(--foreground)]">
+                      {device.nama}
+                    </h2>
+                    <p className="text-sm text-[var(--text-secondary)]">
+                      {device.jenis_kelamin} - {device.umur} tahun
+                    </p>
+                    <p className="mt-2 font-mono text-xs text-[var(--text-secondary)]">
+                      {device.deviceId}
+                    </p>
+                  </button>
+
+                  <StatusBadge
+                    label={online ? "Online" : "Offline"}
+                    tone={online ? "green" : "gray"}
+                  />
                 </div>
 
-                <StatusBadge
-                  label={online ? "Online" : "Offline"}
-                  tone={online ? "green" : "gray"}
-                />
+                {canManageAssignments && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAssignment(device)}
+                    className="mt-4 inline-block rounded-md border border-[var(--border)] px-3 py-1 text-xs text-[var(--primary)] transition-colors hover:bg-[var(--surface-secondary)]"
+                  >
+                    Edit
+                  </button>
+                )}
               </div>
-
-              {canManageAssignments && (
-                <span
-                  onClick={(event: MouseEvent<HTMLSpanElement>) => {
-                    event.stopPropagation();
-                    onOpenAssignment(device);
-                  }}
-                  className="mt-4 inline-block rounded-md border border-[var(--border)] px-3 py-1 text-xs text-[var(--primary)] transition-colors hover:bg-[var(--surface-secondary)]"
-                >
-                  Edit
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       <AssignmentModal
         open={assignmentOpen}

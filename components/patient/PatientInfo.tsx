@@ -22,7 +22,7 @@ const PatientInfo = memo(function PatientInfo({
   const rows = [
     ["Patient ID", patient.patientId],
     ["Device ID", deviceId],
-    ["Age", patient.age ? `${patient.age} years` : "--"],
+    ["Age", Number.isFinite(patient.age) ? `${patient.age} years` : "--"],
     ["Gender", patient.gender || "--"],
   ] as const;
 

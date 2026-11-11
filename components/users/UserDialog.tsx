@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { roles, type UserRole } from "@/lib/permissions";
 import type { StaffUser, UserStatus } from "@/services/user.service";
 
@@ -46,6 +47,7 @@ export default function UserDialog({
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<UserRole>("doctor");
   const [status, setStatus] = useState<UserStatus>("active");
+  const dialogRef = useDialogFocus<HTMLFormElement>(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -91,10 +93,18 @@ export default function UserDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
       <form
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="user-dialog-title"
+        tabIndex={-1}
         onSubmit={handleSubmit}
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 shadow-2xl"
       >
-        <h3 className="mb-4 text-lg font-semibold text-[var(--foreground)]">
+        <h3
+          id="user-dialog-title"
+          className="mb-4 text-lg font-semibold text-[var(--foreground)]"
+        >
           {mode === "create" ? "Add User" : "Edit User"}
         </h3>
 
@@ -110,6 +120,7 @@ export default function UserDialog({
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <Field label="Display Name">
             <input
+              name="displayName"
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
               className="field-input"
@@ -121,6 +132,7 @@ export default function UserDialog({
 
           <Field label="Email">
             <input
+              name="email"
               type="email"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
@@ -135,6 +147,7 @@ export default function UserDialog({
           {mode === "create" && (
             <Field label="Password">
               <input
+                name="password"
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -149,6 +162,7 @@ export default function UserDialog({
 
           <Field label="Role">
             <select
+              name="role"
               value={role}
               onChange={(event) => setRole(event.target.value as UserRole)}
               className="field-input"
@@ -164,6 +178,7 @@ export default function UserDialog({
           {mode === "edit" && (
             <Field label="Status">
               <select
+                name="status"
                 value={status}
                 onChange={(event) =>
                   setStatus(event.target.value as UserStatus)

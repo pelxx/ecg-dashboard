@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import "uplot/dist/uPlot.min.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

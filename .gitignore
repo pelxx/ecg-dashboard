@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+TEST_RESULTS.md
+IMPLEMENTATION_LOG.md
+CODE_REVIEW_REPORT.md
+database.rules.json

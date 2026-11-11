@@ -32,7 +32,7 @@ export default function ReportsToolbar({
         <div className="grid grid-cols-2 gap-5 sm:w-auto">
           <div>
             <p className="text-sm text-[var(--text-secondary)]">
-              Total Recordings
+              Loaded Recordings
             </p>
 
             <p className="text-2xl font-bold text-[var(--success)]">
@@ -54,13 +54,17 @@ export default function ReportsToolbar({
         <div className="grid gap-3 md:grid-cols-[minmax(220px,1fr)_auto_auto]">
           <input
             type="text"
+            name="reportSearch"
             value={searchTerm}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder="Search device or note"
+            aria-label="Search recordings"
+            autoComplete="off"
             className="field-input"
           />
 
           <select
+            name="reportDateFilter"
             value={dateFilter}
             onChange={(event) =>
               onDateFilterChange(event.target.value as ReportDateFilter)
@@ -75,6 +79,7 @@ export default function ReportsToolbar({
           </select>
 
           <select
+            name="reportSortOrder"
             value={sortOrder}
             onChange={(event) =>
               onSortOrderChange(event.target.value as ReportSortOrder)

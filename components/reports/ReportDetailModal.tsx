@@ -8,6 +8,7 @@ import {
 } from "@heroicons/react/24/outline";
 import MedicalCard from "@/components/common/MedicalCard";
 import ECGCanvas from "@/components/ecg/ECGCanvas";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { ECG_LEADS } from "@/constants/ecg";
 import {
   getRecording,
@@ -32,6 +33,8 @@ type Props = {
   readonly onClose: () => void;
   readonly onDelete: (report: RecordingItem) => Promise<void>;
   readonly deleting: boolean;
+  readonly canDelete: boolean;
+  readonly canDownload: boolean;
 };
 
 const emptySeries: ECGLeadSeries = {
@@ -75,7 +78,9 @@ const parseEcgRecordData = (data: RawEcgRecordData): ECGLeadSeries => {
 
 const getCsvFileName = (report: RecordingItem): string => {
   const safeDeviceId = report.deviceId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  const timestamp = format(new Date(report.createdAt), "yyyyMMdd_HHmmss");
+  const timestamp = report.createdAt
+    ? format(new Date(report.createdAt), "yyyyMMdd_HHmmss")
+    : "unknown";
 
   return `${safeDeviceId}_${timestamp}.csv`;
 };
@@ -86,10 +91,13 @@ export default function ReportDetailModal({
   onClose,
   onDelete,
   deleting,
+  canDelete,
+  canDownload,
 }: Props) {
   const [fullReport, setFullReport] = useState<RecordingWithData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
 
   useEffect(() => {
     if (!open || !report) {
@@ -146,6 +154,10 @@ export default function ReportDetailModal({
 
   const handleDownloadCsv = () => {
     if (!fullReport) return;
+    if (!canDownload) {
+      alert("You do not have permission to download recordings.");
+      return;
+    }
 
     triggerTextDownload(
       convertEcgRecordToCsv(fullReport.data),
@@ -166,7 +178,14 @@ export default function ReportDetailModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-2xl">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="ECG Recording Detail"
+        tabIndex={-1}
+        className="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-2xl"
+      >
         <MedicalCard
           title="ECG Recording Detail"
           action={
@@ -238,7 +257,6 @@ export default function ReportDetailModal({
                       title={lead.label}
                       sampleRateHz={detail.sampleRateHz}
                       windowMs={5000}
-                      frozen
                       showGrid
                     />
                   ))
@@ -250,25 +268,29 @@ export default function ReportDetailModal({
               </div>
 
               <div className="mt-6 flex flex-col justify-end gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={handleDownloadCsv}
-                  disabled={!fullReport}
-                  className="inline-flex items-center justify-center gap-2 rounded-md bg-[var(--success)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <ArrowDownTrayIcon className="h-4 w-4" />
-                  Download CSV
-                </button>
+                {canDownload && (
+                  <button
+                    type="button"
+                    onClick={handleDownloadCsv}
+                    disabled={!fullReport}
+                    className="inline-flex items-center justify-center gap-2 rounded-md bg-[var(--success)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ArrowDownTrayIcon className="h-4 w-4" />
+                    Download CSV
+                  </button>
+                )}
 
-                <button
-                  type="button"
-                  onClick={() => onDelete(detail)}
-                  disabled={deleting}
-                  className="inline-flex items-center justify-center gap-2 rounded-md bg-[var(--danger)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <TrashIcon className="h-4 w-4" />
-                  {deleting ? "Deleting..." : "Delete"}
-                </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={() => onDelete(detail)}
+                    disabled={deleting}
+                    className="inline-flex items-center justify-center gap-2 rounded-md bg-[var(--danger)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-85 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <TrashIcon className="h-4 w-4" />
+                    {deleting ? "Deleting..." : "Delete"}
+                  </button>
+                )}
 
                 <button
                   type="button"

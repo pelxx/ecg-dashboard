@@ -1,93 +1,39 @@
+"use client";
+
 import mqtt, { type MqttClient } from "mqtt";
-import type {
-  MQTTDeviceStatus,
-  MQTTMessageEvent,
-  MQTTServiceOptions,
-} from "@/types/mqtt";
-import type { ParsedECGPacket } from "@/types/ecg";
 import {
-  ECG_SAMPLE_INTERVAL_MS,
-  ECG_SAMPLE_RATE_HZ,
-} from "@/constants/ecg";
-import { normalizeEpochMillis, toFiniteNumber } from "@/utils/ecg";
+  MQTT_BROKER_URL,
+  MQTT_COMMAND_TOPIC_PATTERN,
+  MQTT_MAX_PAYLOAD_BYTES,
+  MQTT_PUBLISH_PASSWORD,
+  MQTT_PUBLISH_USERNAME,
+  MQTT_RESET_PUBLISH_ENABLED,
+  MQTT_SUBSCRIBE_PASSWORD,
+  MQTT_SUBSCRIBE_USERNAME,
+} from "@/constants/mqtt";
+import { parseMqttMessage, readJsonPayload } from "@/services/mqtt-parser";
+import type { MQTTConnectionState, MQTTServiceOptions } from "@/types/mqtt";
 
-type MqttPayload = Readonly<Record<string, unknown>>;
-
-const pickIntervalMs = (payload: MqttPayload): number => {
-  const direct =
-    toFiniteNumber(payload.sampleIntervalMs) ??
-    toFiniteNumber(payload.intervalMs) ??
-    toFiniteNumber(payload.interval);
-
-  if (direct && direct > 0) return direct;
-
-  const sampleRateHz = toFiniteNumber(payload.sampleRateHz);
-  if (sampleRateHz && sampleRateHz > 0) return 1000 / sampleRateHz;
-
-  return ECG_SAMPLE_INTERVAL_MS;
+const connectingState: MQTTConnectionState = {
+  status: "connecting",
+  connected: false,
+  error: null,
 };
 
-const pickLeadArray = (raw: unknown): readonly number[] => {
-  if (!Array.isArray(raw)) return [];
-
-  return raw
-    .map((value) => toFiniteNumber(value))
-    .filter((value): value is number => value !== null);
-};
-
-const readJsonPayload = (message: Buffer): MqttPayload | null => {
-  try {
-    const parsed = JSON.parse(message.toString()) as unknown;
-    return parsed && typeof parsed === "object"
-      ? (parsed as MqttPayload)
-      : null;
-  } catch {
-    return null;
-  }
-};
-
-export const parseEcgPayload = (
-  deviceId: string,
-  payload: MqttPayload,
-  receivedAt = Date.now()
-): ParsedECGPacket | null => {
-  const startMillis = normalizeEpochMillis(
-    payload.startMillis ?? payload.timestamp
-  );
-
-  if (startMillis === null) return null;
-
-  const sampleIntervalMs = pickIntervalMs(payload);
-  const sampleRateHz =
-    toFiniteNumber(payload.sampleRateHz) ?? 1000 / sampleIntervalMs;
-
-  return {
-    deviceId,
-    startMillis,
-    sampleIntervalMs,
-    sampleRateHz,
-    lead1: pickLeadArray(payload.lead1),
-    lead2: pickLeadArray(payload.lead2),
-    lead3: pickLeadArray(payload.lead3),
-    bpm: toFiniteNumber(payload.bpm),
-    chunkSeq: toFiniteNumber(payload.chunkSeq),
-    receivedAt,
-  };
-};
-
-export const parseDeviceStatusPayload = (
-  deviceId: string,
-  payload: MqttPayload,
-  receivedAt = Date.now()
-): MQTTDeviceStatus => ({
-  deviceId,
-  online: typeof payload.online === "boolean" ? payload.online : undefined,
-  sampleRateHz: toFiniteNumber(payload.sampleRateHz) ?? undefined,
-  uptimeSeconds: toFiniteNumber(payload.uptimeSeconds) ?? undefined,
-  streaming: typeof payload.streaming === "boolean" ? payload.streaming : undefined,
-  lastSeen: normalizeEpochMillis(payload.lastSeen) ?? receivedAt,
+const disconnectedState = (error: string): MQTTConnectionState => ({
+  status: "disconnected",
+  connected: false,
+  error,
 });
 
+/**
+ * Direct browser MQTT transport over secure WebSocket.
+ *
+ * The browser uses a dedicated subscribe-only broker account. Reset commands
+ * use an optional separate publisher account and are disabled unless both the
+ * account and the explicit enable flag are configured. Broker ACLs are the
+ * security boundary; the application cannot enforce them.
+ */
 export class MQTTService {
   private client: MqttClient | null = null;
   private options: MQTTServiceOptions | null = null;
@@ -95,14 +41,28 @@ export class MQTTService {
   connect(options: MQTTServiceOptions): void {
     this.cleanup();
     this.options = options;
-    options.onConnectionChange({
-      status: "connecting",
-      connected: false,
-      error: null,
-    });
+
+    if (!options.brokerUrl) {
+      options.onConnectionChange(
+        disconnectedState("MQTT broker URL is not configured.")
+      );
+      return;
+    }
+
+    if (!MQTT_SUBSCRIBE_USERNAME || !MQTT_SUBSCRIBE_PASSWORD) {
+      options.onConnectionChange(
+        disconnectedState(
+          "MQTT browser subscriber credentials are not configured."
+        )
+      );
+      return;
+    }
+
+    options.onConnectionChange(connectingState);
+
     const client = mqtt.connect(options.brokerUrl, {
-      username:process.env.NEXT_PUBLIC_MQTT_USERNAME,
-      password:process.env.NEXT_PUBLIC_MQTT_PASSWORD,
+      username: MQTT_SUBSCRIBE_USERNAME,
+      password: MQTT_SUBSCRIBE_PASSWORD,
       reconnectPeriod: 2000,
       connectTimeout: 8000,
       clean: true,
@@ -116,7 +76,7 @@ export class MQTTService {
         connected: true,
         error: null,
       });
-      this.subscribe(options.topics);
+      this.subscribe(options.topics, options);
     });
 
     client.on("reconnect", () => {
@@ -136,22 +96,38 @@ export class MQTTService {
     });
 
     client.on("error", (error) => {
-      options.onConnectionChange({
-        status: "disconnected",
-        connected: false,
-        error: error.message,
-      });
+      options.onConnectionChange(disconnectedState(error.message));
     });
 
     client.on("message", (topic, message) => {
-      options.onMessage(this.parseMessage(topic, message));
+      if (message.length > MQTT_MAX_PAYLOAD_BYTES) {
+        options.onMessage({
+          type: "invalid",
+          topic,
+          reason: "Payload too large",
+        });
+        return;
+      }
+
+      const payload = readJsonPayload(message.toString());
+      if (!payload) {
+        options.onMessage({
+          type: "invalid",
+          topic,
+          reason: "Invalid JSON payload",
+        });
+        return;
+      }
+
+      options.onMessage(parseMqttMessage(topic, payload));
     });
   }
 
   reconnect(): void {
-    if (!this.options) return;
     const options = this.options;
+    if (!options) return;
     this.disconnect();
+    this.options = options;
     this.connect(options);
   }
 
@@ -160,98 +136,96 @@ export class MQTTService {
     this.client = null;
   }
 
-  subscribe(topics: readonly string[]): void {
-  if (!this.client?.connected) return;
-
-  for (const topic of topics) {
-    this.client.subscribe(topic);
-  }
-}
-
-  unsubscribe(topics: readonly string[]): void {
-    if (!this.client?.connected) return;
-    for (const topic of topics) {
-      this.client.unsubscribe(topic);
-    }
-  }
-
-  publish(topic: string, payload: unknown): void {
-    if (!this.client?.connected) return;
-    this.client.publish(topic, JSON.stringify(payload));
-  }
-
   cleanup(): void {
     this.disconnect();
     this.options = null;
   }
 
-  private parseMessage(topic: string, message: Buffer): MQTTMessageEvent {
-   const parts = topic.split("/");
+  subscribe(topics: readonly string[], options: MQTTServiceOptions): void {
+    const client = this.client;
+    if (!client?.connected) return;
 
-if (parts.length !== 4) {
-  return {
-    type: "invalid",
-    topic,
-    reason: "Invalid MQTT topic",
-  };
-}
+    for (const topic of topics) {
+      client.subscribe(topic, { qos: 0 }, (error, granted) => {
+        if (error) {
+          options.onConnectionChange(
+            disconnectedState(`MQTT subscription failed: ${error.message}`)
+          );
+          return;
+        }
 
-const payload = readJsonPayload(message);
+        const denied = granted?.some((item) => item.qos === 128) ?? false;
+        if (denied) {
+          options.onConnectionChange(
+            disconnectedState(
+              `MQTT subscription denied for topic ${topic}. Check the browser account ACL.`
+            )
+          );
+        }
+      });
+    }
+  }
 
-if (!payload) {
-  return {
-    type: "invalid",
-    topic,
-    reason: "Invalid JSON payload",
-  };
-}
-
-const [namespace, root, topicDeviceId, event] = parts;
-
-if (namespace !== "ECG_TA") {
-  return {
-    type: "invalid",
-    topic,
-    reason: "Invalid namespace",
-  };
-}
-
-const deviceId =
-  typeof payload["deviceId"] === "string"
-    ? payload["deviceId"]
-    : topicDeviceId;
-
-    if (root === "ecg" && event === "realtime") {
-      const packet = parseEcgPayload(deviceId, payload);
-      if (!packet) {
-        return { type: "invalid", topic, reason: "Invalid ECG payload" };
-      }
-
-      if (
-        packet.lead1.length === 0 &&
-        packet.lead2.length === 0 &&
-        packet.lead3.length === 0
-      ) {
-        return { type: "invalid", topic, reason: "Empty ECG payload" };
-      }
-
-      return { type: "ecg", packet };
+  async publish(topic: string, payload: unknown): Promise<void> {
+    if (!MQTT_RESET_PUBLISH_ENABLED) {
+      throw new Error(
+        "Reset publishing is disabled until a restricted publisher account is configured."
+      );
     }
 
-    if (root === "devices" && event === "status") {
-      return {
-        type: "status",
-        status: parseDeviceStatusPayload(deviceId, payload),
+    if (!MQTT_COMMAND_TOPIC_PATTERN.test(topic)) {
+      throw new Error("Invalid MQTT command topic.");
+    }
+
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw new Error("Invalid MQTT command payload.");
+    }
+
+    const command = (payload as Record<string, unknown>).command;
+    if (command !== "reset") {
+      throw new Error("Unsupported MQTT command.");
+    }
+
+    const brokerUrl = this.options?.brokerUrl ?? MQTT_BROKER_URL;
+    if (!brokerUrl) {
+      throw new Error("MQTT broker URL is not configured.");
+    }
+
+    const publisher = mqtt.connect(brokerUrl, {
+      username: MQTT_PUBLISH_USERNAME,
+      password: MQTT_PUBLISH_PASSWORD,
+      reconnectPeriod: 0,
+      connectTimeout: 8000,
+      clean: true,
+    });
+
+    await new Promise<void>((resolve, reject) => {
+      let settled = false;
+
+      const finish = (error?: Error) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        publisher.removeAllListeners();
+        publisher.end(true);
+        if (error) reject(error);
+        else resolve();
       };
-    }
 
-    return { type: "invalid", topic, reason: "Unsupported MQTT topic" };
+      const timer = setTimeout(() => {
+        finish(new Error("MQTT publish connection timed out."));
+      }, 10000);
+
+      publisher.once("connect", () => {
+        publisher.publish(topic, JSON.stringify(payload), (error) => {
+          finish(error ?? undefined);
+        });
+      });
+
+      publisher.once("error", (error) => finish(error));
+      publisher.once("close", () => {
+        if (!settled) finish(new Error("MQTT publish connection closed."));
+      });
+    });
   }
 }
-
-export const createDefaultECGPoint = (): { timestamp: number; value: number } => ({
-  timestamp: 0,
-  value: 0,
-});
-
-export const getDefaultSampleRate = (): number => ECG_SAMPLE_RATE_HZ;

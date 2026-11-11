@@ -2,6 +2,7 @@
 
 import { memo, useState } from "react";
 import MedicalCard from "@/components/common/MedicalCard";
+import { MQTT_RESET_PUBLISH_ENABLED } from "@/constants/mqtt";
 import { useRecordingStatus } from "@/hooks/useRecording";
 
 type Props = {
@@ -110,10 +111,22 @@ const ControlPanel = memo(function ControlPanel({
           <button
             type="button"
             onClick={() => onResetDevice(deviceId)}
-            className="col-span-2 rounded-md border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-sm text-[var(--danger)] transition-colors hover:opacity-80"
+            disabled={!MQTT_RESET_PUBLISH_ENABLED}
+            title={
+              MQTT_RESET_PUBLISH_ENABLED
+                ? "Reset device"
+                : "Reset publishing is disabled until a restricted publisher account is configured."
+            }
+            className="col-span-2 rounded-md border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-sm text-[var(--danger)] transition-colors hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
           >
             Reset Device
           </button>
+          {!MQTT_RESET_PUBLISH_ENABLED && (
+            <p className="col-span-2 text-center text-xs text-[var(--text-secondary)]">
+              Reset publishing is disabled until a restricted publisher account
+              is configured.
+            </p>
+          )}
         </div>
       )}
     </MedicalCard>

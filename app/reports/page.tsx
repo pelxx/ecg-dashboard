@@ -6,7 +6,7 @@ import ReportsView from "@/components/reports/ReportsView";
 
 export default function ReportsPage() {
   return (
-    <ProtectedPage permission="viewRecordingHistory">
+    <ProtectedPage permission="viewReports">
       <AppShell>
         <ReportsView />
       </AppShell>

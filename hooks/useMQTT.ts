@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { DEFAULT_ECG_WINDOW_MS, ECG_SAMPLE_RATE_HZ } from "@/constants/ecg";
 import { CircularBuffer } from "@/components/ecg/buffer/CircularBuffer";
-import { MQTT_BROKER_URL, MQTT_TOPICS } from "@/constants/mqtt";
+import {
+  MQTT_BROKER_URL,
+  MQTT_MAX_TRACKED_DEVICES,
+  MQTT_TOPICS,
+} from "@/constants/mqtt";
 import {
   appendRecordingChunk,
   createRecordingSession,
@@ -15,7 +19,8 @@ import {
   type RecordingSession,
   type RecordingSummary,
 } from "@/services/recording.service";
-import { MQTTService, createDefaultECGPoint } from "@/services/mqtt.service";
+import { MQTTService } from "@/services/mqtt.service";
+import { createDefaultECGPoint } from "@/services/mqtt-parser";
 import type { ECGDataPoint, ECGLeadKey, ECGLeadSeries, ParsedECGPacket } from "@/types/ecg";
 import type { MQTTConnectionState, MQTTDeviceStatus } from "@/types/mqtt";
 
@@ -127,6 +132,7 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
   const lastTimestampRef = useRef<Record<string, number>>({});
   const sequenceRef = useRef<Record<string, { sequence: number; startMillis: number }>>({});
   const capacityRef = useRef(Math.ceil((DEFAULT_ECG_WINDOW_MS / 1000) * ECG_SAMPLE_RATE_HZ));
+  const liveDataDirtyRef = useRef(false);
 
   useEffect(() => {
     capacityRef.current = Math.max(
@@ -249,6 +255,12 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
         }
 
         if (!buffersRef.current[packet.deviceId]) {
+          if (
+            Object.keys(buffersRef.current).length >= MQTT_MAX_TRACKED_DEVICES
+          ) {
+            setInvalidPayloadCount((count) => count + 1);
+            return;
+          }
           buffersRef.current[packet.deviceId] = createDeviceBuffers(capacityRef.current);
         }
         const lead1 = mapToPoints(packet.lead1, packet.startMillis, packet.sampleIntervalMs, `${packet.deviceId}:lead1`, lastTimestampRef);
@@ -258,6 +270,7 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
         buffers.lead1.pushChunk(lead1);
         buffers.lead2.pushChunk(lead2);
         buffers.lead3.pushChunk(lead3);
+        liveDataDirtyRef.current = true;
 
         const status = recordingStatusesRef.current[packet.deviceId];
         if (status?.isRecording && status.recordKey) {
@@ -294,7 +307,14 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
           }
         }
 
-        if (packet.bpm !== null) setLiveBPM((previous) => ({ ...previous, [packet.deviceId]: packet.bpm ?? 0 }));
+        if (packet.bpm !== null) {
+          setLiveBPM((previous) => {
+            const nextBpm = packet.bpm ?? 0;
+            return previous[packet.deviceId] === nextBpm
+              ? previous
+              : { ...previous, [packet.deviceId]: nextBpm };
+          });
+        }
         setLastDeviceActivity((previous) => ({ ...previous, [packet.deviceId]: packet.receivedAt }));
       },
     });
@@ -307,6 +327,8 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
+      if (!liveDataDirtyRef.current) return;
+      liveDataDirtyRef.current = false;
       setLiveEcgData(() => Object.fromEntries(
         Object.entries(buffersRef.current).map(([deviceId, buffers]) => [
           deviceId,
@@ -324,11 +346,16 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
       buffersRef.current[targetId]?.lead2.clear();
       buffersRef.current[targetId]?.lead3.clear();
     }
+    liveDataDirtyRef.current = false;
     setLiveEcgData((previous) => (deviceId ? { ...previous, [deviceId]: emptySeries } : {}));
   }, []);
 
   const reconnectMQTT = useCallback(() => serviceRef.current?.reconnect(), []);
-  const publish = useCallback((topic: string, payload: unknown) => serviceRef.current?.publish(topic, payload), []);
+  const publish = useCallback(async (topic: string, payload: unknown) => {
+    const service = serviceRef.current;
+    if (!service) throw new Error("MQTT service is not ready.");
+    await service.publish(topic, payload);
+  }, []);
   const getBufferSnapshot = useCallback((deviceId: string) => {
     const buffers = buffersRef.current[deviceId];
     return buffers ? { lead1: buffers.lead1.snapshot(), lead2: buffers.lead2.snapshot(), lead3: buffers.lead3.snapshot() } : null;

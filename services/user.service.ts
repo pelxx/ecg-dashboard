@@ -1,5 +1,5 @@
-import { onValue, ref, update } from "firebase/database";
-import { rtdb } from "@/lib/firebase";
+import { onValue, ref } from "firebase/database";
+import { auth, rtdb } from "@/lib/firebase";
 import { isUserRole, type UserRole } from "@/lib/permissions";
 
 export type UserStatus = "active" | "inactive";
@@ -75,21 +75,44 @@ export const subscribeUsers = (
   return unsubscribe;
 };
 
+const requestUserUpdate = async (
+  uid: string,
+  changes: Record<string, unknown>
+): Promise<void> => {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    throw new Error("Authentication session is not available.");
+  }
+
+  const response = await fetch(`/api/users/${encodeURIComponent(uid)}`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(changes),
+  });
+
+  const result = (await response.json().catch(() => null)) as
+    | { error?: string }
+    | null;
+
+  if (!response.ok) {
+    throw new Error(result?.error ?? "Failed to update user.");
+  }
+};
+
 export const updateUser = async (
   uid: string,
   input: UpdateUserInput
 ): Promise<void> => {
-  await update(ref(rtdb, `users/${uid}`), {
+  await requestUserUpdate(uid, {
     displayName: input.displayName.trim(),
     role: input.role,
     status: input.status,
-    updatedAt: Date.now(),
   });
 };
 
 export const disableUser = async (uid: string): Promise<void> => {
-  await update(ref(rtdb, `users/${uid}`), {
-    status: "inactive",
-    updatedAt: Date.now(),
-  });
+  await requestUserUpdate(uid, { status: "inactive" });
 };

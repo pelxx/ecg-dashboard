@@ -188,6 +188,7 @@ export default function LoginPage() {
 
             <input
               id="email"
+              name="email"
               type="email"
               placeholder="Enter your email"
               value={email}
@@ -210,6 +211,7 @@ export default function LoginPage() {
             <div className="relative">
               <input
                 id="password"
+                name="password"
                 type={showPassword ? "text" : "password"}
                 placeholder="Enter your password"
                 value={password}

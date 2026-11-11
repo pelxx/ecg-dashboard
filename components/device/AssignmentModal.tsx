@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { removeDeviceAssignment, saveDeviceAssignment } from "@/services/device.service";
 import type { DeviceCard } from "@/types/device";
 import type { PatientProfile } from "@/types/patient";
@@ -19,6 +20,7 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
   const [gender, setGender] = useState("Laki-laki");
   const [doctor, setDoctor] = useState("");
   const [saving, setSaving] = useState(false);
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -81,14 +83,25 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
 
 return (
   <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-    <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--foreground)] shadow-2xl">
-      <h3 className="mb-4 text-lg font-semibold text-[var(--foreground)]">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="assignment-modal-title"
+      tabIndex={-1}
+      className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--foreground)] shadow-2xl"
+    >
+      <h3
+        id="assignment-modal-title"
+        className="mb-4 text-lg font-semibold text-[var(--foreground)]"
+      >
         {device ? "Edit Assignment" : "Create Assignment"}
       </h3>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Field label="Device ID">
           <input
+            name="deviceId"
             value={deviceId}
             disabled={Boolean(device)}
             onChange={(event) => setDeviceId(event.target.value)}
@@ -99,6 +112,7 @@ return (
 
         <Field label="Patient ID">
           <input
+            name="patientId"
             value={patientId}
             onChange={(event) => setPatientId(event.target.value)}
             className="field-input"
@@ -108,6 +122,7 @@ return (
 
         <Field label="Nama">
           <input
+            name="patientName"
             value={patientName}
             onChange={(event) => setPatientName(event.target.value)}
             className="field-input"
@@ -117,7 +132,9 @@ return (
 
         <Field label="Umur">
           <input
+            name="age"
             type="number"
+            min={0}
             value={age}
             onChange={(event) =>
               setAge(event.target.value === "" ? "" : Number(event.target.value))
@@ -148,6 +165,7 @@ return (
 
         <Field label="Doctor">
           <input
+            name="doctor"
             value={doctor}
             onChange={(event) => setDoctor(event.target.value)}
             className="field-input"
