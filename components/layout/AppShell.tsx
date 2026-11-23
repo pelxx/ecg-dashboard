@@ -100,17 +100,37 @@ export default function AppShell({ children }: Props) {
   return (
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] transition-colors duration-200">
       <header className="border-b border-[var(--border)] bg-[var(--surface)] px-6 py-3 transition-colors duration-200">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-lg font-bold text-[var(--foreground)]">
-              Pemantauan ECG dan Pengujian MQTT ECG
-            </h1>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {profile?.displayName ?? "Authenticated user"}
-            </p>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
+          <div className="flex min-w-0 items-center gap-3 justify-self-start">
+            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-emerald-500/30 bg-emerald-500/10">
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+                className="text-emerald-500"
+              >
+                <path
+                  d="M2.5 12h4l1.6-4.2L11 18l2.2-7.2 1.5 1.2H21.5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-lg font-bold text-[var(--foreground)]">
+                ECG Live Monitor & MQTT Test Console
+              </h1>
+              <p className="text-xs text-[var(--text-secondary)]">
+                {profile?.displayName ?? "Authenticated user"}
+              </p>
+            </div>
           </div>
 
-          <nav className="flex flex-wrap items-center gap-2">
+          <nav className="flex flex-wrap items-center justify-center gap-2 justify-self-center">
             {items.map((item) => {
               const active =
                 pathname === item.href ||
@@ -130,7 +150,9 @@ export default function AppShell({ children }: Props) {
                 </Link>
               );
             })}
+          </nav>
 
+          <div className="flex flex-wrap items-center gap-2 justify-self-end">
             <ThemeToggle />
 
             <button
@@ -139,7 +161,7 @@ export default function AppShell({ children }: Props) {
             >
               Logout
             </button>
-          </nav>
+          </div>
         </div>
       </header>
 

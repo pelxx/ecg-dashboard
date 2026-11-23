@@ -45,7 +45,7 @@ function DashboardContent() {
       <section className="space-y-5 p-6">
         <div>
           <h1 className="text-3xl font-bold text-[var(--foreground)]">
-            Pemantauan ECG 
+            ECG Live Monitor
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
             Realtime device, patient, and signal overview.
