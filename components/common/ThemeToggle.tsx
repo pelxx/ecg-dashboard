@@ -17,7 +17,7 @@ export default function ThemeToggle() {
       <button
         type="button"
         disabled
-        aria-label="Memuat tema"
+        aria-label="Loading theme"
         className="rounded-lg border border-gray-300 p-2"
       >
         <Sun size={18} />
@@ -33,7 +33,7 @@ export default function ThemeToggle() {
       onClick={() =>
         setTheme(isDark ? "light" : "dark")
       }
-      aria-label="Ganti tema"
+      aria-label="Toggle theme"
       title={isDark ? "Light Mode" : "Dark Mode"}
       className="inline-flex items-center gap-2 rounded-lg
         border border-gray-300 bg-white px-3 py-2

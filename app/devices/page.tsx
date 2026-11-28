@@ -98,7 +98,7 @@ const handleManualSave = useCallback(
         });
       } catch (error) {
         console.error("Failed to publish reset command:", error);
-        alert("Gagal mengirim perintah reset ke perangkat.");
+        alert("Failed to send reset command to device.");
       }
     },
     [publish]
@@ -155,7 +155,7 @@ const handleManualSave = useCallback(
   if (!selectedPatient) {
     return (
       <AppShell>
-        <div className="p-6 text-white">Pasien tidak ditemukan.</div>
+        <div className="p-6 text-white">Patient not found.</div>
       </AppShell>
     );
   }

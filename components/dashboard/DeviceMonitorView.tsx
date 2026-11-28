@@ -100,7 +100,7 @@ return (
           onClick={onBack}
           className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--foreground)] transition-colors hover:bg-[var(--surface-secondary)]"
         >
-          Kembali
+          Back
         </button>
       </div>
     </div>

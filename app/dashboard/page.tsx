@@ -95,7 +95,7 @@ function DashboardContent() {
             </p>
           ) : devices.length === 0 ? (
             <p className="py-8 text-center text-sm text-[var(--text-secondary)]">
-              Belum ada patient assignment.
+              No patient assignments yet.
             </p>
           ) : (
             <div className="overflow-x-auto">

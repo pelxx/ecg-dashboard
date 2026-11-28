@@ -12,6 +12,11 @@ type Props = {
   readonly onClose: () => void;
 };
 
+const GENDER_OPTIONS = [
+  { value: "Laki-laki", label: "Male" },
+  { value: "Perempuan", label: "Female" },
+] as const;
+
 export default function AssignmentModal({ open, device, onClose }: Props) {
   const [deviceId, setDeviceId] = useState("");
   const [patientId, setPatientId] = useState("");
@@ -30,7 +35,13 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
     setPatientId(assignment?.patientId ?? "");
     setPatientName(assignment?.patientName ?? "");
     setAge(assignment?.age || "");
-    setGender(assignment?.gender || "Laki-laki");
+    setGender(
+      assignment?.gender === "Male"
+        ? "Laki-laki"
+        : assignment?.gender === "Female"
+          ? "Perempuan"
+          : assignment?.gender || "Laki-laki"
+    );
     setDoctor(assignment?.doctor ?? "");
   }, [device, open]);
 
@@ -39,7 +50,7 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
   const handleSave = async () => {
     const normalizedDeviceId = deviceId.trim();
     if (!normalizedDeviceId || !patientName.trim() || age === "") {
-      alert("Isi Device ID, nama pasien, dan umur.");
+      alert("Please fill in Device ID, patient name, and age.");
       return;
     }
 
@@ -58,7 +69,7 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
       onClose();
     } catch (error) {
       console.error("Failed to save assignment:", error);
-      alert("Gagal menyimpan assignment.");
+      alert("Failed to save assignment.");
     } finally {
       setSaving(false);
     }
@@ -66,7 +77,7 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
 
   const handleRemove = async () => {
     if (!device?.deviceId) return;
-    if (!confirm("Hapus assignment dari device ini?")) return;
+    if (!confirm("Remove assignment from this device?")) return;
 
     setSaving(true);
     try {
@@ -74,7 +85,7 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
       onClose();
     } catch (error) {
       console.error("Failed to remove assignment:", error);
-      alert("Gagal menghapus assignment.");
+      alert("Failed to remove assignment.");
     } finally {
       setSaving(false);
     }
@@ -120,17 +131,17 @@ return (
           />
         </Field>
 
-        <Field label="Nama">
+        <Field label="Name">
           <input
             name="patientName"
             value={patientName}
             onChange={(event) => setPatientName(event.target.value)}
             className="field-input"
-            placeholder="Nama pasien"
+            placeholder="Patient name"
           />
         </Field>
 
-        <Field label="Umur">
+        <Field label="Age">
           <input
             name="age"
             type="number"
@@ -140,24 +151,24 @@ return (
               setAge(event.target.value === "" ? "" : Number(event.target.value))
             }
             className="field-input"
-            placeholder="Umur"
+            placeholder="Age"
           />
         </Field>
 
-        <Field label="Jenis Kelamin">
+        <Field label="Gender">
           <div className="flex gap-2">
-            {["Laki-laki", "Perempuan"].map((value) => (
+            {GENDER_OPTIONS.map((option) => (
               <button
-                key={value}
+                key={option.value}
                 type="button"
-                onClick={() => setGender(value)}
+                onClick={() => setGender(option.value)}
                 className={`rounded-md border px-3 py-2 text-sm transition-colors ${
-                  gender === value
+                  gender === option.value
                     ? "border-[var(--primary)] bg-[var(--primary)] text-white"
                     : "border-[var(--border)] bg-[var(--surface-secondary)] text-[var(--foreground)] hover:opacity-80"
                 }`}
               >
-                {value}
+                {option.label}
               </button>
             ))}
           </div>
@@ -169,7 +180,7 @@ return (
             value={doctor}
             onChange={(event) => setDoctor(event.target.value)}
             className="field-input"
-            placeholder="Dokter"
+            placeholder="Doctor"
           />
         </Field>
       </div>
@@ -194,7 +205,7 @@ return (
             onClick={onClose}
             className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm text-[var(--foreground)] transition-colors hover:opacity-80"
           >
-            Batal
+            Cancel
           </button>
 
           <button
@@ -203,7 +214,7 @@ return (
             disabled={saving}
             className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-85 disabled:opacity-50"
           >
-            {saving ? "Menyimpan..." : "Simpan"}
+            {saving ? "Saving..." : "Save"}
           </button>
         </div>
       </div>

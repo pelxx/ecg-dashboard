@@ -58,17 +58,17 @@ const DataLogger = memo(function DataLogger({
 
   const handleDelete = async (recordKey: string) => {
     if (!canDelete) {
-      alert("Anda tidak memiliki izin untuk menghapus rekaman.");
+      alert("You do not have permission to delete recordings.");
       return;
     }
 
-    if (!window.confirm("Yakin mau hapus data rekaman ini selamanya?")) return;
+    if (!window.confirm("Delete this recording permanently?")) return;
 
     try {
       await deleteRecording(recordKey);
     } catch (nextError) {
       console.error("Failed to delete recording:", nextError);
-      alert("Gagal menghapus data.");
+      alert("Failed to delete recording.");
     }
   };
 
@@ -77,7 +77,7 @@ const DataLogger = memo(function DataLogger({
     format: "csv" | "json"
   ) => {
     if (!canDownload) {
-      alert("Anda tidak memiliki izin untuk download rekaman.");
+      alert("You do not have permission to download recordings.");
       return;
     }
 
@@ -85,7 +85,7 @@ const DataLogger = memo(function DataLogger({
     try {
       const rawData = await getRecordingData(record.key);
       if (!rawData) {
-        alert("Tidak ada data ECG di dalam rekaman ini.");
+        alert("No ECG data in this recording.");
         return;
       }
 
@@ -105,7 +105,7 @@ const DataLogger = memo(function DataLogger({
       }
     } catch (nextError) {
       console.error("Failed to download recording:", nextError);
-      alert("Gagal download data.");
+      alert("Failed to download data.");
     } finally {
       setDownloading(null);
     }
@@ -152,7 +152,7 @@ const DataLogger = memo(function DataLogger({
       <div className="max-h-80 overflow-y-auto pr-2">
         {loading && (
           <p className="py-4 text-sm text-[var(--text-secondary)]">
-            Memuat rekaman...
+            Loading recordings...
           </p>
         )}
 
@@ -162,7 +162,7 @@ const DataLogger = memo(function DataLogger({
 
         {!loading && visibleRecords.length === 0 && (
           <p className="py-8 text-center text-sm text-[var(--text-secondary)]">
-            Belum ada data rekaman untuk pasien ini.
+            No recordings for this patient yet.
           </p>
         )}
 

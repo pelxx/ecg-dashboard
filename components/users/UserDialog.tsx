@@ -199,7 +199,7 @@ export default function UserDialog({
             disabled={saving}
             className={secondaryButton}
           >
-            Batal
+            Cancel
           </button>
 
           <button
@@ -207,7 +207,7 @@ export default function UserDialog({
             disabled={saving}
             className={primaryButton}
           >
-            {saving ? "Menyimpan..." : "Simpan"}
+            {saving ? "Saving..." : "Save"}
           </button>
         </div>
       </form>

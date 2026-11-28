@@ -257,6 +257,7 @@ export default function ReportDetailModal({
                       title={lead.label}
                       sampleRateHz={detail.sampleRateHz}
                       windowMs={5000}
+                      autoScale
                       showGrid
                     />
                   ))

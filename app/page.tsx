@@ -37,7 +37,7 @@ export default function LoginPage() {
       router.push("/devices");
     } catch (err: unknown) {
       console.error(err);
-      setError("Email atau password salah");
+      setError("Incorrect email or password");
     } finally {
       setLoading(false);
     }
@@ -316,7 +316,7 @@ export default function LoginPage() {
           ECG Telemetry System · 3-Lead Monitoring
         </p>
         <p className="mt-1 text-center text-[11px] uppercase tracking-wider text-slate-700">
-          DIBUAT OLEH PELEG AKA HARISH
+          CREATED BY PELEG AKA HARISH
         </p>
       </div>
     </main>

@@ -5,6 +5,12 @@ import StatusBadge from "@/components/common/StatusBadge";
 import AssignmentModal from "@/components/device/AssignmentModal";
 import { DEVICE_OFFLINE_THRESHOLD_MS } from "@/constants/device";
 
+const formatGender = (value: string): string => {
+  if (value === "Laki-laki") return "Male";
+  if (value === "Perempuan") return "Female";
+  return value || "--";
+};
+
 type Props = {
   readonly devices: readonly DeviceCard[];
   readonly lastDeviceActivity: Readonly<Record<string, number>>;
@@ -33,10 +39,10 @@ export default function DeviceListView({
       <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-[var(--foreground)]">
-            Daftar Pasien
+            Patient List
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Pilih pasien untuk membuka monitor ECG realtime.
+            Select a patient to open the realtime ECG monitor.
           </p>
         </div>
 
@@ -60,12 +66,12 @@ export default function DeviceListView({
       {devices.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[var(--border)] bg-[var(--surface)] p-10 text-center">
           <p className="text-base font-semibold text-[var(--foreground)]">
-            Belum ada perangkat
+            No devices yet
           </p>
           <p className="mx-auto mt-2 max-w-md text-sm text-[var(--text-secondary)]">
-            Perangkat akan muncul di sini setelah mengirim telemetri ke broker.
+            Devices will appear here after sending telemetry to the broker.
             {canManageAssignments
-              ? " Gunakan tombol Create Assignment untuk menambahkan pasien."
+              ? " Use Create Assignment to add a patient."
               : ""}
           </p>
         </div>
@@ -90,10 +96,12 @@ export default function DeviceListView({
                     className="min-w-0 flex-1 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
                   >
                     <h2 className="truncate text-lg font-semibold text-[var(--foreground)]">
-                      {device.nama}
+                      {device.nama === "Belum ditugaskan"
+                        ? "Unassigned"
+                        : device.nama}
                     </h2>
                     <p className="text-sm text-[var(--text-secondary)]">
-                      {device.jenis_kelamin} - {device.umur} tahun
+                      {formatGender(device.jenis_kelamin)} - {device.umur} years
                     </p>
                     <p className="mt-2 font-mono text-xs text-[var(--text-secondary)]">
                       {device.deviceId}

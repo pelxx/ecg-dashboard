@@ -26,8 +26,8 @@ const gainForSensitivity = (sensitivity: ECGSensitivity): number => {
 };
 
 const STANDARD_Y_MIN_MV = -4;
-const STANDARD_Y_MAX_MV = 4;
-const STANDARD_Y_TICKS_MV = [-4, -2, 0, 2, 4] as const;
+const STANDARD_Y_MAX_MV = 8;
+const STANDARD_Y_TICKS_MV = [-4, -2, 0, 2, 4, 6, 8] as const;
 
 type YAxisScale = {
   readonly minMv: number;
@@ -187,7 +187,8 @@ function drawECG(
   const width = canvas.width;
   const height = canvas.height;
   const dpr = window.devicePixelRatio || 1;
-  const left = 48 * dpr;
+  // Leave enough room for negative auto-scale labels such as "-0.98 mV".
+  const left = 72 * dpr;
   const right = 12 * dpr;
   const top = 10 * dpr;
   const bottom = 34 * dpr;
@@ -213,7 +214,7 @@ function drawECG(
 
   const latestTimestamp = data[data.length - 1]?.timestamp ?? Date.now();
   const startTime = latestTimestamp - options.windowMs;
-  const shouldAutoScale = options.sensitivity === "auto";
+  const shouldAutoScale = options.autoScale || options.sensitivity === "auto";
   const yAxis = shouldAutoScale
     ? getAutoYAxisScale(data, startTime)
     : getFixedYAxisScale(gainForSensitivity(options.sensitivity));

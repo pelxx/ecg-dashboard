@@ -34,7 +34,7 @@ const ControlPanel = memo(function ControlPanel({
 
   const handleRecordToggle = async () => {
     if (!canRecord) {
-      alert("Anda tidak memiliki izin untuk merekam ECG.");
+      alert("You do not have permission to record ECG.");
       return;
     }
 
@@ -45,7 +45,7 @@ const ControlPanel = memo(function ControlPanel({
       await onRecordToggle(deviceId, shouldRecord);
     } catch (error) {
       console.error("Failed to update recording status:", error);
-      alert("Gagal mengubah status recording.");
+      alert("Failed to update recording status.");
     } finally {
       setProcessing(false);
     }
@@ -53,7 +53,7 @@ const ControlPanel = memo(function ControlPanel({
 
   const handleSnapshot = () => {
     if (!canSaveSnapshot) {
-      alert("Anda tidak memiliki izin untuk menyimpan snapshot.");
+      alert("You do not have permission to save snapshots.");
       return;
     }
 

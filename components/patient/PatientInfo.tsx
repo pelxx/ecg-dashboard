@@ -19,11 +19,17 @@ const PatientInfo = memo(function PatientInfo({
   bpm,
   isRecording,
 }: Props) {
+  const gender =
+    patient.gender === "Laki-laki"
+      ? "Male"
+      : patient.gender === "Perempuan"
+        ? "Female"
+        : patient.gender || "--";
   const rows = [
     ["Patient ID", patient.patientId],
     ["Device ID", deviceId],
     ["Age", Number.isFinite(patient.age) ? `${patient.age} years` : "--"],
-    ["Gender", patient.gender || "--"],
+    ["Gender", gender],
   ] as const;
 
   return (
@@ -38,7 +44,9 @@ const PatientInfo = memo(function PatientInfo({
     >
       <div className="mb-4">
         <p className="text-lg font-semibold text-[var(--foreground)]">
-          {patient.patientName}
+          {patient.patientName === "Belum ditugaskan"
+            ? "Unassigned"
+            : patient.patientName}
         </p>
         <p className="font-mono text-xs text-[var(--text-secondary)]">
           {patient.patientId}

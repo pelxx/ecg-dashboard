@@ -1034,11 +1034,28 @@ class ECGTestingTool(tk.Tk):
             return
 
         self._axis(self.channel.get())
-        step = max(1, len(series) // 7000)
-        draw = series.iloc[::step]
-        self.ax.plot(draw.index,draw.values,color="#72784B",linewidth=1.0,)
-        self.ax.set_xlabel("Sample", color=C["muted"], fontsize=8)
+        # Plot the full series once. The Matplotlib navigation toolbar can
+        # pan/zoom without losing samples to a global decimation step.
+        self.ax.plot(
+            series.index,
+            series.values,
+            color="#72784B",
+            linewidth=0.8,
+        )
+        self.ax.set_xlabel(
+            "Sample (use toolbar to zoom/pan)",
+            color=C["muted"],
+            fontsize=8,
+        )
         self.ax.set_ylabel("Amplitude", color=C["muted"], fontsize=8)
+
+        initial_view_samples = 5000
+        x_min = float(series.index.min())
+        view_end = float(
+            series.index[min(len(series) - 1, initial_view_samples - 1)]
+        )
+        self.ax.set_xlim(x_min, view_end)
+
         self.fig.tight_layout(pad=1.4)
         self.canvas.draw_idle()
         self.graph_heading.config(

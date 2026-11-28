@@ -13,7 +13,7 @@ export const normalizeDevice = (
 ): DeviceCard => {
   const assignment = raw.assignment ?? {};
   const patientName =
-    assignment.patientName ?? raw.patientName ?? raw.nama ?? "Belum ditugaskan";
+    assignment.patientName ?? raw.patientName ?? raw.nama ?? "Unassigned";
   const age = toNumber(assignment.age ?? raw.age ?? raw.umur);
   const gender = assignment.gender ?? raw.gender ?? raw.jenis_kelamin ?? "-";
  
