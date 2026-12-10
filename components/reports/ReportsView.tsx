@@ -9,6 +9,7 @@ import ReportsToolbar, {
 } from "./ReportsToolbar";
 import ReportsTable from "./ReportsTable";
 import ReportDetailModal from "./ReportDetailModal";
+import AnalysisTab from "./AnalysisTab";
 import MedicalCard from "@/components/common/MedicalCard";
 import {
   deleteRecording,
@@ -51,6 +52,7 @@ export default function ReportsView() {
   const [dateFilter, setDateFilter] = useState<ReportDateFilter>("all");
   const [sortOrder, setSortOrder] = useState<ReportSortOrder>("newest");
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"history" | "analysis">("history");
 
   const visibleRecords = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -58,10 +60,12 @@ export default function ReportsView() {
 
     return records
       .filter((record) => {
+        const patientId = record.patientId?.toLowerCase() ?? "";
+        const patientName = record.patientName?.toLowerCase() ?? "";
         const matchesSearch =
           normalizedSearch.length === 0 ||
-          record.deviceId.toLowerCase().includes(normalizedSearch) ||
-          record.note.toLowerCase().includes(normalizedSearch);
+          patientId === normalizedSearch ||
+          patientName.startsWith(normalizedSearch);
 
         if (!matchesSearch) return false;
         if (filterStart === null) return true;
@@ -171,41 +175,76 @@ export default function ReportsView() {
         </p>
       </div>
 
-      <ReportsToolbar
-        totalReports={records.length}
-        visibleReports={visibleRecords.length}
-        searchTerm={searchTerm}
-        dateFilter={dateFilter}
-        sortOrder={sortOrder}
-        onSearchChange={setSearchTerm}
-        onDateFilterChange={setDateFilter}
-        onSortOrderChange={setSortOrder}
-      />
-
-      <ReportsTable
-        reports={visibleRecords}
-        emptyMessage={
-          records.length === 0
-            ? "No recordings yet. Recorded ECG sessions will appear here automatically."
-            : "No recordings match your search or filter."
-        }
-        onView={(report) => setSelectedReport(report)}
-        onDelete={handleDelete}
-        deletingKey={deletingKey}
-        canDelete={canDelete}
-      />
-
-      {hasMore && (
-        <div className="flex justify-center">
+      <div className="flex gap-2 border-b border-[var(--border)]">
+        {(
+          [
+            { key: "history", label: "History" },
+            { key: "analysis", label: "Analysis" },
+          ] as const
+        ).map((tab) => (
           <button
+            key={tab.key}
             type="button"
-            onClick={loadMore}
-            disabled={loadingMore}
-            className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={() => setActiveTab(tab.key)}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === tab.key
+                ? "border-[var(--primary)] text-[var(--primary)]"
+                : "border-transparent text-[var(--text-secondary)] hover:text-[var(--foreground)]"
+            }`}
+            aria-current={activeTab === tab.key ? "page" : undefined}
           >
-            {loadingMore ? "Loading more..." : "Load more recordings"}
+            {tab.label}
           </button>
-        </div>
+        ))}
+      </div>
+
+      {activeTab === "history" ? (
+        <>
+          <ReportsToolbar
+            totalReports={records.length}
+            visibleReports={visibleRecords.length}
+            searchTerm={searchTerm}
+            dateFilter={dateFilter}
+            sortOrder={sortOrder}
+            onSearchChange={setSearchTerm}
+            onDateFilterChange={setDateFilter}
+            onSortOrderChange={setSortOrder}
+          />
+
+          <ReportsTable
+            reports={visibleRecords}
+            emptyMessage={
+              records.length === 0
+                ? "No recordings yet. Recorded ECG sessions will appear here automatically."
+                : "No recordings match your search or filter."
+            }
+            onView={(report) => setSelectedReport(report)}
+            onDelete={handleDelete}
+            deletingKey={deletingKey}
+            canDelete={canDelete}
+          />
+
+          {hasMore && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={loadMore}
+                disabled={loadingMore}
+                className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {loadingMore ? "Loading more..." : "Load more recordings"}
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <AnalysisTab
+          records={records}
+          loading={loading}
+          hasMore={hasMore}
+          loadingMore={loadingMore}
+          onLoadMore={loadMore}
+        />
       )}
 
       <ReportDetailModal

@@ -28,6 +28,21 @@ export default function ReportRow({
         {report.deviceId}
       </td>
 
+      <td className="px-4 py-3 text-[var(--foreground)]">
+        {report.patientId ? (
+          <>
+            <div className="font-medium">{report.patientId}</div>
+            <div className="text-xs text-[var(--text-secondary)]">
+              {report.patientName ?? "-"}
+            </div>
+          </>
+        ) : (
+          <span className="text-[var(--text-secondary)]">
+            Unknown patient (legacy)
+          </span>
+        )}
+      </td>
+
       <td className="px-4 py-3 text-[var(--text-secondary)]">
         {report.createdAt
           ? format(new Date(report.createdAt), "dd MMM yyyy HH:mm:ss")

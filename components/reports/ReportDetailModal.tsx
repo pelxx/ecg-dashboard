@@ -15,16 +15,11 @@ import {
   type RecordingItem,
   type RecordingWithData,
 } from "@/services/recording.service";
-import type {
-  ECGDataPoint,
-  ECGLeadKey,
-  ECGLeadSeries,
-} from "@/types/ecg";
 import {
   convertEcgRecordToCsv,
   triggerTextDownload,
-  type RawEcgRecordData,
 } from "@/utils/csv";
+import { emptyLeadSeries, parseEcgRecordData } from "@/utils/ecgRecord";
 import { formatDateTime, formatDuration } from "@/utils/time";
 
 type Props = {
@@ -35,45 +30,6 @@ type Props = {
   readonly deleting: boolean;
   readonly canDelete: boolean;
   readonly canDownload: boolean;
-};
-
-const emptySeries: ECGLeadSeries = {
-  lead1: [],
-  lead2: [],
-  lead3: [],
-};
-
-const parseEcgRecordData = (data: RawEcgRecordData): ECGLeadSeries => {
-  const nextSeries: Record<ECGLeadKey, ECGDataPoint[]> = {
-    lead1: [],
-    lead2: [],
-    lead3: [],
-  };
-
-  const sortedTimestamps = Object.keys(data).sort(
-    (first, second) => Number(first) - Number(second)
-  );
-
-  for (const timestamp of sortedTimestamps) {
-    const chunk = data[timestamp];
-    const startMillis = Number(timestamp);
-    const sampleIntervalMs = chunk.sampleIntervalMs ?? chunk.interval ?? 4;
-
-    if (!Number.isFinite(startMillis)) continue;
-
-    for (const lead of ECG_LEADS) {
-      const samples = chunk[lead.key] ?? [];
-
-      for (let index = 0; index < samples.length; index += 1) {
-        nextSeries[lead.key].push({
-          timestamp: startMillis + index * sampleIntervalMs,
-          value: samples[index],
-        });
-      }
-    }
-  }
-
-  return nextSeries;
 };
 
 const getCsvFileName = (report: RecordingItem): string => {
@@ -144,7 +100,7 @@ export default function ReportDetailModal({
   }, [open, report]);
 
   const ecgSeries = useMemo(() => {
-    if (!fullReport) return emptySeries;
+    if (!fullReport) return emptyLeadSeries;
     return parseEcgRecordData(fullReport.data);
   }, [fullReport]);
 
@@ -259,6 +215,7 @@ export default function ReportDetailModal({
                       windowMs={5000}
                       autoScale
                       showGrid
+                      pannable
                     />
                   ))
                 ) : (

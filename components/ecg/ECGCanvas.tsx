@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_ECG_WINDOW_MS,
   ECG_SAMPLE_RATE_HZ,
@@ -17,6 +17,7 @@ type Props = {
   readonly autoScale?: boolean;
   readonly frozen?: boolean;
   readonly showGrid?: boolean;
+  readonly pannable?: boolean;
 };
 
 const gainForSensitivity = (sensitivity: ECGSensitivity): number => {
@@ -44,11 +45,19 @@ const ECGCanvas = memo(function ECGCanvas({
   autoScale = false,
   frozen = false,
   showGrid = true,
+  pannable = false,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
   const dataRef = useRef<readonly ECGDataPoint[]>(data);
+  const viewEndRef = useRef<number | null>(null);
+  const panRef = useRef<{
+    readonly pointerId: number;
+    readonly startX: number;
+    readonly startViewEnd: number;
+  } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
   const propsRef = useRef({
     windowMs,
     sampleRateHz,
@@ -56,6 +65,7 @@ const ECGCanvas = memo(function ECGCanvas({
     autoScale,
     frozen,
     showGrid,
+    pannable,
     isDark:true
   });
 
@@ -67,13 +77,20 @@ const ECGCanvas = memo(function ECGCanvas({
       const canvas = canvasRef.current;
       const context = canvas?.getContext("2d", { alpha: false });
       if (!canvas || !context) return;
-      drawECG(context, canvas, dataRef.current, propsRef.current);
+      drawECG(context, canvas, dataRef.current, {
+        ...propsRef.current,
+        viewEnd: viewEndRef.current,
+      });
     });
   }, []);
 
   useEffect(() => {
     if (frozen) return;
-    dataRef.current = data;
+    if (dataRef.current !== data) {
+      // A new dataset (e.g. another recording) starts from the latest sample.
+      viewEndRef.current = null;
+      dataRef.current = data;
+    }
     scheduleDraw();
   }, [data, frozen, scheduleDraw]);
 
@@ -85,12 +102,14 @@ const ECGCanvas = memo(function ECGCanvas({
       autoScale,
       frozen,
       showGrid,
+      pannable,
       isDark: document.documentElement.classList.contains("dark"),
     };
     scheduleDraw();
   }, [
     autoScale,
     frozen,
+    pannable,
     sampleRateHz,
     scheduleDraw,
     sensitivity,
@@ -150,7 +169,62 @@ const ECGCanvas = memo(function ECGCanvas({
     []
   );
 
-     return (
+  const getEffectiveViewEnd = useCallback((): number => {
+    const samples = dataRef.current;
+    const lastTimestamp = samples[samples.length - 1]?.timestamp ?? Date.now();
+    const firstTimestamp = samples[0]?.timestamp ?? lastTimestamp;
+    const minEnd = firstTimestamp + propsRef.current.windowMs;
+    const stored = viewEndRef.current ?? lastTimestamp;
+
+    if (lastTimestamp <= minEnd) return lastTimestamp;
+    return Math.min(Math.max(stored, minEnd), lastTimestamp);
+  }, []);
+
+  const getMsPerPixel = useCallback((): number => {
+    const canvas = canvasRef.current;
+    if (!canvas) return 1;
+    // Left (72) and right (12) margins are in CSS pixels.
+    const plotWidth = Math.max(1, canvas.clientWidth - 72 - 12);
+    return propsRef.current.windowMs / plotWidth;
+  }, []);
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!pannable) return;
+
+    panRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startViewEnd: getEffectiveViewEnd(),
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setIsDragging(true);
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const pan = panRef.current;
+    if (!pan || pan.pointerId !== event.pointerId) return;
+
+    const deltaX = event.clientX - pan.startX;
+    viewEndRef.current = pan.startViewEnd - deltaX * getMsPerPixel();
+    scheduleDraw();
+  };
+
+  const handlePointerUp = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!panRef.current) return;
+    panRef.current = null;
+    setIsDragging(false);
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
+  const handleDoubleClick = () => {
+    if (!pannable) return;
+    viewEndRef.current = null;
+    scheduleDraw();
+  };
+
+  return (
     <div className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3 transition-colors duration-200">
       <div className="mb-2 flex items-center justify-between gap-3">
         <p className="text-sm font-semibold text-[var(--success)]">
@@ -158,12 +232,21 @@ const ECGCanvas = memo(function ECGCanvas({
         </p>
         <p className="text-xs text-[var(--text-secondary)]">
           {sampleRateHz} Hz / {(windowMs / 1000).toFixed(1)}s
+          {pannable && " · drag to pan, double-click to reset"}
         </p>
       </div>
       <div ref={containerRef} className="h-56 w-full md:h-64">
         <canvas
           ref={canvasRef}
-          className="block rounded"
+          className={`block rounded ${
+            pannable ? (isDragging ? "cursor-grabbing" : "cursor-grab") : ""
+          }`}
+          style={pannable ? { touchAction: "none" } : undefined}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onDoubleClick={handleDoubleClick}
         />
       </div>
     </div>
@@ -181,6 +264,8 @@ function drawECG(
     readonly autoScale: boolean;
     readonly frozen: boolean;
     readonly showGrid: boolean;
+    readonly pannable: boolean;
+    readonly viewEnd: number | null;
     readonly isDark: boolean;
   }
 ) {
@@ -212,11 +297,18 @@ function drawECG(
   context.lineTo(width - right, height - bottom);
   context.stroke();
 
-  const latestTimestamp = data[data.length - 1]?.timestamp ?? Date.now();
-  const startTime = latestTimestamp - options.windowMs;
+  const lastTimestamp = data[data.length - 1]?.timestamp ?? Date.now();
+  const firstTimestamp = data[0]?.timestamp ?? lastTimestamp;
+  const minEnd = firstTimestamp + options.windowMs;
+  const requestedEnd = options.viewEnd ?? lastTimestamp;
+  const endTime =
+    lastTimestamp <= minEnd
+      ? lastTimestamp
+      : Math.min(Math.max(requestedEnd, minEnd), lastTimestamp);
+  const startTime = endTime - options.windowMs;
   const shouldAutoScale = options.autoScale || options.sensitivity === "auto";
   const yAxis = shouldAutoScale
-    ? getAutoYAxisScale(data, startTime)
+    ? getAutoYAxisScale(data, startTime, endTime)
     : getFixedYAxisScale(gainForSensitivity(options.sensitivity));
 
   drawYAxisLabels(context, yAxis, left, top, plotHeight, dpr, options.isDark);
@@ -305,7 +397,7 @@ function drawECG(
   }
   context.stroke();
 
-  const cursorProgress = ((latestTimestamp % options.windowMs) / options.windowMs);
+  const cursorProgress = ((endTime % options.windowMs) / options.windowMs);
   const cursorX = left + cursorProgress * plotWidth;
   const gradient = context.createLinearGradient(
   cursorX,
@@ -402,7 +494,8 @@ function getFixedYAxisScale(gain: number): YAxisScale {
 
 function getAutoYAxisScale(
   data: readonly ECGDataPoint[],
-  startTime: number
+  startTime: number,
+  endTime: number
 ): YAxisScale {
   let minMv = Number.POSITIVE_INFINITY;
   let maxMv = Number.NEGATIVE_INFINITY;
@@ -410,6 +503,7 @@ function getAutoYAxisScale(
   for (let index = data.length - 1; index >= 0; index -= 1) {
     const point = data[index];
     if (point.timestamp < startTime) break;
+    if (point.timestamp > endTime) continue;
 
     const millivolts = normalizeEcgValue(point.value);
     minMv = Math.min(minMv, millivolts);

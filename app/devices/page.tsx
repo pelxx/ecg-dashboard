@@ -12,7 +12,15 @@ import { useDevices, type DeviceCard } from "@/hooks/useDevices";
 import { useRealtimeMQTT } from "@/components/realtime/MQTTProvider";
 import type { DeviceTelemetry } from "@/types/device";
 import type { ECGChartSettings, ECGLeadKey, ECGSensitivity } from "@/types/ecg";
-import { saveSnapshot } from "@/services/recording.service";
+import { saveSnapshot, type RecordingPatient } from "@/services/recording.service";
+import type { PatientProfile } from "@/types/patient";
+
+const toRecordingPatient = (assignment: PatientProfile): RecordingPatient => ({
+  patientId: assignment.patientId,
+  patientName: assignment.patientName,
+  age: assignment.age,
+  gender: assignment.gender,
+});
 
 function DevicesContent() {
   const router = useRouter();
@@ -60,13 +68,20 @@ function DevicesContent() {
   const handleRecordToggle = useCallback(
   async (deviceId: string, shouldRecord: boolean) => {
     if (shouldRecord) {
-      await startRecording(deviceId);
+      const device = devices.find((item) => item.deviceId === deviceId);
+      if (!device?.assignment.patientId) {
+        alert("Assign a patient before recording.");
+        return;
+      }
+
+      await startRecording(deviceId, toRecordingPatient(device.assignment));
       return;
     }
 
     await stopRecording(deviceId);
   },
   [
+    devices,
     startRecording,
     stopRecording,
   ]
@@ -81,11 +96,17 @@ const handleManualSave = useCallback(
       return;
     }
 
-    await saveSnapshot(deviceId, snapshot);
+    const device = devices.find((item) => item.deviceId === deviceId);
+    if (!device?.assignment.patientId) {
+      alert("Assign a patient before saving a snapshot.");
+      return;
+    }
+
+    await saveSnapshot(deviceId, snapshot, toRecordingPatient(device.assignment));
 
     alert("Snapshot berhasil disimpan.");
   },
-  [getBufferSnapshot]
+  [devices, getBufferSnapshot]
 );
   
 

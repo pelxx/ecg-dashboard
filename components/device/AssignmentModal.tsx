@@ -5,6 +5,7 @@ import { useDialogFocus } from "@/hooks/useDialogFocus";
 import { removeDeviceAssignment, saveDeviceAssignment } from "@/services/device.service";
 import type { DeviceCard } from "@/types/device";
 import type { PatientProfile } from "@/types/patient";
+import { isValidPatientId, normalizePatientId } from "@/utils/patient";
 
 type Props = {
   readonly open: boolean;
@@ -47,15 +48,24 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
 
   if (!open) return null;
 
+  const locked = Boolean(device?.isRecording);
+
   const handleSave = async () => {
+    if (locked) return;
     const normalizedDeviceId = deviceId.trim();
+    const normalizedPatientId = normalizePatientId(patientId);
     if (!normalizedDeviceId || !patientName.trim() || age === "") {
       alert("Please fill in Device ID, patient name, and age.");
       return;
     }
 
+    if (!isValidPatientId(normalizedPatientId)) {
+      alert("Patient ID is required: 1-32 letters, numbers, or hyphens.");
+      return;
+    }
+
     const assignment: PatientProfile = {
-      patientId: patientId.trim() || normalizedDeviceId,
+      patientId: normalizedPatientId,
       patientName: patientName.trim(),
       age: Number(age),
       gender,
@@ -76,7 +86,7 @@ export default function AssignmentModal({ open, device, onClose }: Props) {
   };
 
   const handleRemove = async () => {
-    if (!device?.deviceId) return;
+    if (!device?.deviceId || locked) return;
     if (!confirm("Remove assignment from this device?")) return;
 
     setSaving(true);
@@ -109,6 +119,12 @@ return (
         {device ? "Edit Assignment" : "Create Assignment"}
       </h3>
 
+      {locked && (
+        <p className="mb-3 rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-3 py-2 text-sm text-[var(--text-secondary)]">
+          Recording is in progress. Stop recording before changing the assignment.
+        </p>
+      )}
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Field label="Device ID">
           <input
@@ -125,8 +141,9 @@ return (
           <input
             name="patientId"
             value={patientId}
+            disabled={locked}
             onChange={(event) => setPatientId(event.target.value)}
-            className="field-input"
+            className="field-input disabled:opacity-60"
             placeholder="P-001"
           />
         </Field>
@@ -191,7 +208,7 @@ return (
             <button
               type="button"
               onClick={handleRemove}
-              disabled={saving}
+              disabled={saving || locked}
               className="rounded-md bg-[var(--danger)] px-4 py-2 text-white transition-opacity hover:opacity-85 disabled:opacity-50"
             >
               Remove
@@ -211,7 +228,7 @@ return (
           <button
             type="button"
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || locked}
             className="rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-85 disabled:opacity-50"
           >
             {saving ? "Saving..." : "Save"}

@@ -57,7 +57,7 @@ export default function ReportsToolbar({
             name="reportSearch"
             value={searchTerm}
             onChange={(event) => onSearchChange(event.target.value)}
-            placeholder="Search device or note"
+            placeholder="Patient ID (exact) or name (prefix)"
             aria-label="Search recordings"
             autoComplete="off"
             className="field-input"

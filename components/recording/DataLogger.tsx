@@ -179,6 +179,12 @@ const DataLogger = memo(function DataLogger({
                       {record.note || "ECG Recording"}
                     </p>
 
+                    <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+                      {record.patientId
+                        ? `Patient ${record.patientId}${record.patientName ? ` · ${record.patientName}` : ""}`
+                        : "Unknown patient (legacy)"}
+                    </p>
+
                     <dl className="mt-2 grid grid-cols-2 gap-x-5 gap-y-1 text-xs md:grid-cols-4">
                       <Metric
                         label="Created"

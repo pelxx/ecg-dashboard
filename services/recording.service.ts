@@ -7,19 +7,29 @@ import {
   push,
   query,
   ref,
-  remove,
   set,
   update,
 } from "firebase/database";
-import { rtdb } from "@/lib/firebase";
+import { auth, rtdb } from "@/lib/firebase";
 import type { ECGDataPoint } from "@/types/ecg";
 import type { RawEcgRecordData } from "@/utils/csv";
+
+export interface RecordingPatient {
+  readonly patientId: string;
+  readonly patientName: string;
+  readonly age: number;
+  readonly gender: string;
+}
 
 export interface RecordingItem {
   readonly key: string;
   readonly createdAt: number;
   readonly note: string;
   readonly deviceId: string;
+  readonly patientId?: string;
+  readonly patientName?: string;
+  readonly patientAge?: number;
+  readonly patientGender?: string;
   readonly durationMs?: number;
   readonly sampleCount?: number;
   readonly sampleRateHz?: number;
@@ -55,6 +65,11 @@ type RawRecording = {
   readonly createdAt?: unknown;
   readonly note?: unknown;
   readonly deviceId?: unknown;
+  readonly patientId?: unknown;
+  readonly patientName?: unknown;
+  readonly patientNameLower?: unknown;
+  readonly patientAge?: unknown;
+  readonly patientGender?: unknown;
   readonly durationMs?: unknown;
   readonly sampleCount?: unknown;
   readonly sampleRateHz?: unknown;
@@ -141,6 +156,17 @@ const normalizeRecording = (key: string, value: RawRecording): RecordingItem => 
     typeof value.deviceId === "string" && value.deviceId.trim()
       ? value.deviceId
       : "unknown",
+  patientId:
+    typeof value.patientId === "string" && value.patientId.trim()
+      ? value.patientId
+      : undefined,
+  patientName:
+    typeof value.patientName === "string" && value.patientName.trim()
+      ? value.patientName
+      : undefined,
+  patientAge: toOptionalNumber(value.patientAge),
+  patientGender:
+    typeof value.patientGender === "string" ? value.patientGender : undefined,
   durationMs: toOptionalNumber(value.durationMs),
   sampleCount: toOptionalNumber(value.sampleCount),
   sampleRateHz: toOptionalNumber(value.sampleRateHz),
@@ -231,7 +257,18 @@ export const setRecordingStatus = async (
   });
 };
 
-export const createRecordingSession = async (deviceId: string): Promise<RecordingSession> => {
+const toPatientSnapshot = (patient: RecordingPatient) => ({
+  patientId: patient.patientId,
+  patientName: patient.patientName,
+  patientNameLower: patient.patientName.toLowerCase(),
+  patientAge: patient.age,
+  patientGender: patient.gender,
+});
+
+export const createRecordingSession = async (
+  deviceId: string,
+  patient: RecordingPatient
+): Promise<RecordingSession> => {
   const recordRef = push(ref(rtdb, "records"));
   if (!recordRef.key) throw new Error("Failed to create recording.");
 
@@ -241,6 +278,7 @@ export const createRecordingSession = async (deviceId: string): Promise<Recordin
       createdAt: session.createdAt,
       note: "ECG Recording",
       deviceId,
+      ...toPatientSnapshot(patient),
       durationMs: 0,
       sampleCount: 0,
       data: {},
@@ -284,7 +322,22 @@ export const finishRecordingSession = async (
 };
 
 export const deleteRecording = async (recordKey: string): Promise<void> => {
-  await remove(ref(rtdb, `records/${recordKey}`));
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    throw new Error("Authentication session is not available.");
+  }
+
+  const response = await fetch(`/api/records/${encodeURIComponent(recordKey)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (!response.ok) {
+    const result = (await response.json().catch(() => null)) as
+      | { error?: string }
+      | null;
+    throw new Error(result?.error ?? "Failed to delete recording.");
+  }
 };
 
 export const getRecordingData = async (recordKey: string): Promise<RawEcgRecordData | null> => {
@@ -303,7 +356,11 @@ export const getRecording = async (recordKey: string): Promise<RecordingWithData
   };
 };
 
-export const saveSnapshot = async (deviceId: string, snapshot: LeadPoints): Promise<void> => {
+export const saveSnapshot = async (
+  deviceId: string,
+  snapshot: LeadPoints,
+  patient: RecordingPatient
+): Promise<void> => {
   const timing = getTiming(snapshot);
   if (!timing || timing.sampleIntervalMs === null) {
     throw new Error("Cannot infer the snapshot sample interval.");
@@ -321,6 +378,7 @@ export const saveSnapshot = async (deviceId: string, snapshot: LeadPoints): Prom
     createdAt: Date.now(),
     note: "Manual Snapshot",
     deviceId,
+    ...toPatientSnapshot(patient),
     durationMs: Math.max(0, timing.endMillis - timing.startMillis + timing.sampleIntervalMs),
     sampleRateHz: 1000 / timing.sampleIntervalMs,
     sampleCount: timing.sampleCount,
@@ -330,7 +388,8 @@ export const saveSnapshot = async (deviceId: string, snapshot: LeadPoints): Prom
 
 export const saveRecording = async (
   deviceId: string,
-  recording: LeadPoints & { readonly startTime: number }
+  recording: LeadPoints & { readonly startTime: number },
+  patient: RecordingPatient
 ): Promise<void> => {
-  await saveSnapshot(deviceId, recording);
+  await saveSnapshot(deviceId, recording, patient);
 };

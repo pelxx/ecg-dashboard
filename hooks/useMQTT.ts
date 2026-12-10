@@ -11,6 +11,7 @@ import {
 import {
   appendRecordingChunk,
   createRecordingSession,
+  type RecordingPatient,
   finishRecordingSession,
   setRecordingStatus,
   subscribeRecordingStatuses,
@@ -160,8 +161,11 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
     await enqueueWrite(deviceId, () => appendRecordingChunk(runtime.session, chunk));
   }, [enqueueWrite]);
 
-  const startRecording = useCallback(async (deviceId: string) => {
-    const session = await createRecordingSession(deviceId);
+  const startRecording = useCallback(async (deviceId: string, patient: RecordingPatient) => {
+    if (!patient.patientId) {
+      throw new Error("Assign a patient before recording.");
+    }
+    const session = await createRecordingSession(deviceId, patient);
     recordingRuntimesRef.current[deviceId] = { session, chunk: null, summary: null };
     const nextStatus = { ...recordingStatusesRef.current, [deviceId]: { isRecording: true, recordKey: session.key } };
     recordingStatusesRef.current = nextStatus;

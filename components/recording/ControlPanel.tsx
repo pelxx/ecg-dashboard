@@ -17,6 +17,7 @@ type Props = {
   readonly onResetDevice: (deviceId: string) => void;
   readonly canRecord: boolean;
   readonly canSaveSnapshot: boolean;
+  readonly hasAssignment: boolean;
 };
 
 const ControlPanel = memo(function ControlPanel({
@@ -28,6 +29,7 @@ const ControlPanel = memo(function ControlPanel({
   onResetDevice,
   canRecord,
   canSaveSnapshot,
+  hasAssignment,
 }: Props) {
   const { isRecording, loading } = useRecordingStatus(deviceId);
   const [processing, setProcessing] = useState(false);
@@ -35,6 +37,11 @@ const ControlPanel = memo(function ControlPanel({
   const handleRecordToggle = async () => {
     if (!canRecord) {
       alert("You do not have permission to record ECG.");
+      return;
+    }
+
+    if (!isRecording && !hasAssignment) {
+      alert("Assign a patient before recording.");
       return;
     }
 
@@ -57,6 +64,11 @@ const ControlPanel = memo(function ControlPanel({
       return;
     }
 
+    if (!hasAssignment) {
+      alert("Assign a patient before saving a snapshot.");
+      return;
+    }
+
     onManualSave(deviceId);
   };
 
@@ -73,7 +85,7 @@ const ControlPanel = memo(function ControlPanel({
           <button
             type="button"
             onClick={handleRecordToggle}
-            disabled={processing || !canRecord}
+            disabled={processing || !canRecord || (!isRecording && !hasAssignment)}
             className={`rounded-md px-3 py-2 text-sm font-semibold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
               isRecording
                 ? "bg-[var(--danger)] hover:opacity-85"
@@ -86,7 +98,7 @@ const ControlPanel = memo(function ControlPanel({
           <button
             type="button"
             onClick={handleSnapshot}
-            disabled={processing || isRecording || !canSaveSnapshot}
+            disabled={processing || isRecording || !canSaveSnapshot || !hasAssignment}
             className={`${secondaryButton} border-[var(--primary)] text-[var(--primary)]`}
           >
             Snapshot

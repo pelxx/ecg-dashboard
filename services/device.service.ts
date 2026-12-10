@@ -1,6 +1,6 @@
 
-import { onValue, ref, remove, update } from "firebase/database";
-import { rtdb } from "@/lib/firebase";
+import { onValue, ref } from "firebase/database";
+import { auth, rtdb } from "@/lib/firebase";
 import type { DeviceCard, RawDevice } from "@/types/device";
 import type { PatientProfile } from "@/types/patient";
 import { toFiniteNumber } from "@/utils/ecg";
@@ -19,8 +19,7 @@ export const normalizeDevice = (
  
 
   const patient: PatientProfile = {
-    patientId:
-      assignment.patientId ?? raw.patientId ?? assignment.medicalRecord ?? deviceId,
+    patientId: assignment.patientId ?? raw.patientId ?? "",
     patientName,
     age,
     gender,
@@ -77,19 +76,47 @@ export const subscribeDevices = (
   return unsubscribe;
 };
 
+const requestAssignment = async (
+  deviceId: string,
+  method: "PUT" | "DELETE",
+  body?: unknown
+): Promise<void> => {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    throw new Error("Authentication session is not available.");
+  }
+
+  const response = await fetch(`/api/devices/${encodeURIComponent(deviceId)}/assignment`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+  const result = (await response.json().catch(() => null)) as
+    | { error?: string }
+    | null;
+
+  if (!response.ok) {
+    throw new Error(result?.error ?? "Failed to save assignment.");
+  }
+};
+
 export const saveDeviceAssignment = async (
   deviceId: string,
   assignment: PatientProfile
 ): Promise<void> => {
-  await update(ref(rtdb, `devices/${deviceId}`), {
-    assignment,
-    updatedAt: Date.now(),
+  await requestAssignment(deviceId, "PUT", {
+    patientId: assignment.patientId,
+    patientName: assignment.patientName,
+    age: assignment.age,
+    gender: assignment.gender,
+    doctor: assignment.doctor,
   });
 };
 
 export const removeDeviceAssignment = async (deviceId: string): Promise<void> => {
-  await remove(ref(rtdb, `devices/${deviceId}/assignment`));
-  await update(ref(rtdb, `devices/${deviceId}`), {
-    updatedAt: Date.now(),
-  });
+  await requestAssignment(deviceId, "DELETE");
 };

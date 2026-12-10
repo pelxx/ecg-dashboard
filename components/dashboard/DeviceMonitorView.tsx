@@ -140,6 +140,7 @@ return (
           onResetDevice={onResetDevice}
           canRecord={Boolean(permissions?.recordECG)}
           canSaveSnapshot={Boolean(permissions?.saveSnapshot)}
+          hasAssignment={Boolean(patient.assignment.patientId)}
         />
       </div>
 
