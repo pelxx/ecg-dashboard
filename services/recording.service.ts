@@ -7,6 +7,7 @@ import {
   push,
   query,
   ref,
+  remove,
   set,
   update,
 } from "firebase/database";
@@ -237,7 +238,10 @@ export const subscribeRecordingStatuses = (
             deviceId,
             {
               isRecording: device.isRecording === true,
-              recordKey: typeof device.recordingKey === "string" ? device.recordingKey : undefined,
+              recordKey:
+                typeof device.recordingKey === "string" && device.recordingKey
+                  ? device.recordingKey
+                  : undefined,
             },
           ])
         )
@@ -253,7 +257,7 @@ export const setRecordingStatus = async (
 ): Promise<void> => {
   await update(ref(rtdb, `devices/${deviceId}`), {
     isRecording,
-    ...(isRecording ? {} : { recordingKey: null }),
+    ...(isRecording ? {} : { recordingKey: "" }),
   });
 };
 
@@ -273,19 +277,29 @@ export const createRecordingSession = async (
   if (!recordRef.key) throw new Error("Failed to create recording.");
 
   const session: RecordingSession = { key: recordRef.key, deviceId, createdAt: Date.now() };
-  await update(ref(rtdb), {
-    [`records/${session.key}`]: {
-      createdAt: session.createdAt,
-      note: "ECG Recording",
-      deviceId,
-      ...toPatientSnapshot(patient),
-      durationMs: 0,
-      sampleCount: 0,
-      data: {},
-    },
-    [`devices/${deviceId}/isRecording`]: true,
-    [`devices/${deviceId}/recordingKey`]: session.key,
+
+  // Write to each path directly. A multi-path update at the database root is
+  // rejected by the rules, which deny writes at "/".
+  await set(ref(rtdb, `records/${session.key}`), {
+    createdAt: session.createdAt,
+    note: "ECG Recording",
+    deviceId,
+    ...toPatientSnapshot(patient),
+    durationMs: 0,
+    sampleCount: 0,
+    data: {},
   });
+
+  try {
+    await update(ref(rtdb, `devices/${deviceId}`), {
+      isRecording: true,
+      recordingKey: session.key,
+    });
+  } catch (error) {
+    await remove(ref(rtdb, `records/${session.key}`)).catch(() => undefined);
+    throw error;
+  }
+
   return session;
 };
 
@@ -309,15 +323,20 @@ export const finishRecordingSession = async (
   const durationMs = summary?.sampleIntervalMs
     ? Math.max(0, summary.endMillis - summary.startMillis + summary.sampleIntervalMs)
     : 0;
-  await update(ref(rtdb), {
-    [`records/${session.key}/durationMs`]: durationMs,
-    [`records/${session.key}/sampleCount`]: summary?.sampleCount ?? 0,
-    [`records/${session.key}/sampleRateHz`]: summary?.sampleIntervalMs
+  await update(ref(rtdb, `records/${session.key}`), {
+    durationMs,
+    sampleCount: summary?.sampleCount ?? 0,
+    sampleRateHz: summary?.sampleIntervalMs
       ? 1000 / summary.sampleIntervalMs
       : null,
-    [`records/${session.key}/updatedAt`]: Date.now(),
-    [`devices/${session.deviceId}/isRecording`]: false,
-    [`devices/${session.deviceId}/recordingKey`]: null,
+    updatedAt: Date.now(),
+  });
+
+  await update(ref(rtdb, `devices/${session.deviceId}`), {
+    isRecording: false,
+    // Empty string instead of null so the existing recordingKey validation
+    // (newData.isString()) accepts the write without a rules redeploy.
+    recordingKey: "",
   });
 };
 
