@@ -306,6 +306,8 @@ function drawECG(
       ? lastTimestamp
       : Math.min(Math.max(requestedEnd, minEnd), lastTimestamp);
   const startTime = endTime - options.windowMs;
+  // Trust timestamps as wall-clock only when they look like epoch milliseconds.
+  const useAbsoluteTime = (data[0]?.timestamp ?? 0) >= 1e12;
   const shouldAutoScale = options.autoScale || options.sensitivity === "auto";
   const yAxis = shouldAutoScale
     ? getAutoYAxisScale(data, startTime, endTime)
@@ -317,6 +319,19 @@ function drawECG(
     drawEmptyState(context, width, height, dpr);
     return;
   }
+
+  drawXAxisLabels(
+    context,
+    startTime,
+    endTime,
+    left,
+    plotWidth,
+    height,
+    bottom,
+    dpr,
+    options.isDark,
+    useAbsoluteTime
+  );
 
   context.save();
   context.beginPath();
@@ -557,6 +572,67 @@ function drawYAxisLabels(
     const y = toCanvasY(tick, yAxis, top, plotHeight);
     context.fillText(`${formatMillivolts(tick)} mV`, left - 8 * dpr, y);
   }
+}
+
+function drawXAxisLabels(
+  context: CanvasRenderingContext2D,
+  startTime: number,
+  endTime: number,
+  left: number,
+  plotWidth: number,
+  height: number,
+  bottom: number,
+  dpr: number,
+  isDark: boolean,
+  useAbsoluteTime: boolean
+) {
+  const tickCount = plotWidth < 480 * dpr ? 3 : 5;
+  const baseline = height - bottom + 8 * dpr;
+  const axisY = height - bottom;
+
+  context.fillStyle = isDark ? "#86efac" : "#166534";
+  context.font = `${11 * dpr}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+  context.textBaseline = "top";
+  context.strokeStyle = isDark
+    ? "rgba(110, 231, 183, 0.45)"
+    : "rgba(22, 163, 74, 0.45)";
+  context.lineWidth = Math.max(0.5 * dpr, 0.5);
+
+  for (let index = 0; index < tickCount; index += 1) {
+    const ratio = index / (tickCount - 1);
+    const x = left + ratio * plotWidth;
+    const timestamp = startTime + ratio * (endTime - startTime);
+
+    context.beginPath();
+    context.moveTo(x, axisY);
+    context.lineTo(x, axisY + 4 * dpr);
+    context.stroke();
+
+    context.textAlign =
+      index === 0 ? "left" : index === tickCount - 1 ? "right" : "center";
+    context.fillText(
+      formatTimeTick(timestamp, startTime, useAbsoluteTime),
+      x,
+      baseline
+    );
+  }
+}
+
+function formatTimeTick(
+  timestamp: number,
+  startTime: number,
+  useAbsoluteTime: boolean
+): string {
+  if (useAbsoluteTime) {
+    return new Date(timestamp).toLocaleTimeString("id-ID", {
+      hour12: false,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  }
+
+  return `${((timestamp - startTime) / 1000).toFixed(1)}s`;
 }
 
 function formatMillivolts(value: number): string {
