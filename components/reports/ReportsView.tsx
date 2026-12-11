@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { ChartBarIcon, ChevronDownIcon, ClockIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
 import { useReports } from "@/hooks/useReports";
 import { useAuth } from "@/hooks/useAuth";
 import ReportsToolbar, {
@@ -153,8 +154,9 @@ export default function ReportsView() {
             <button
               type="button"
               onClick={retry}
-              className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80"
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80"
             >
+              <ArrowPathIcon className="h-4 w-4" />
               Retry
             </button>
           </div>
@@ -175,27 +177,57 @@ export default function ReportsView() {
         </p>
       </div>
 
-      <div className="flex gap-2 border-b border-[var(--border)]">
-        {(
-          [
-            { key: "history", label: "History" },
-            { key: "analysis", label: "Analysis" },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setActiveTab(tab.key)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
-              activeTab === tab.key
-                ? "border-[var(--primary)] text-[var(--primary)]"
-                : "border-transparent text-[var(--text-secondary)] hover:text-[var(--foreground)]"
-            }`}
-            aria-current={activeTab === tab.key ? "page" : undefined}
-          >
-            {tab.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Reports sections"
+          className="inline-flex items-center gap-1 rounded-xl border border-[var(--border)] bg-[var(--surface-secondary)] p-1"
+        >
+          {(
+            [
+              { key: "history", label: "History", icon: ClockIcon },
+              { key: "analysis", label: "Analysis", icon: ChartBarIcon },
+            ] as const
+          ).map((tab) => {
+            const isActive = activeTab === tab.key;
+            const Icon = tab.icon;
+
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+                  isActive
+                    ? "bg-[var(--primary)] text-white shadow-sm"
+                    : "text-[var(--text-secondary)] hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {tab.label}
+                {tab.key === "history" && records.length > 0 ? (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                      isActive
+                        ? "bg-white/20 text-white"
+                        : "bg-[var(--surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {records.length}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <p className="text-xs text-[var(--text-secondary)]">
+          {activeTab === "history"
+            ? "Browse, search, and export recorded sessions."
+            : "Inspect waveforms, metrics, and clinical interpretation."}
+        </p>
       </div>
 
       {activeTab === "history" ? (
@@ -230,8 +262,9 @@ export default function ReportsView() {
                 type="button"
                 onClick={loadMore}
                 disabled={loadingMore}
-                className="rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-secondary)] px-4 py-2 text-sm font-medium text-[var(--foreground)] transition-colors hover:opacity-80 disabled:cursor-not-allowed disabled:opacity-50"
               >
+                <ChevronDownIcon className="h-4 w-4" />
                 {loadingMore ? "Loading more..." : "Load more recordings"}
               </button>
             </div>

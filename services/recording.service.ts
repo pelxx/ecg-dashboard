@@ -34,6 +34,10 @@ export interface RecordingItem {
   readonly durationMs?: number;
   readonly sampleCount?: number;
   readonly sampleRateHz?: number;
+  readonly interpretation?: string;
+  readonly interpretationBy?: string;
+  readonly interpretationByRole?: string;
+  readonly interpretationAt?: number;
 }
 
 export interface RecordingSession {
@@ -74,6 +78,10 @@ type RawRecording = {
   readonly durationMs?: unknown;
   readonly sampleCount?: unknown;
   readonly sampleRateHz?: unknown;
+  readonly interpretation?: unknown;
+  readonly interpretationBy?: unknown;
+  readonly interpretationByRole?: unknown;
+  readonly interpretationAt?: unknown;
 };
 type RawDeviceRecordingStatus = {
   readonly isRecording?: unknown;
@@ -171,6 +179,20 @@ const normalizeRecording = (key: string, value: RawRecording): RecordingItem => 
   durationMs: toOptionalNumber(value.durationMs),
   sampleCount: toOptionalNumber(value.sampleCount),
   sampleRateHz: toOptionalNumber(value.sampleRateHz),
+  interpretation:
+    typeof value.interpretation === "string" && value.interpretation.trim()
+      ? value.interpretation
+      : undefined,
+  interpretationBy:
+    typeof value.interpretationBy === "string" && value.interpretationBy.trim()
+      ? value.interpretationBy
+      : undefined,
+  interpretationByRole:
+    typeof value.interpretationByRole === "string" &&
+    value.interpretationByRole.trim()
+      ? value.interpretationByRole
+      : undefined,
+  interpretationAt: toOptionalNumber(value.interpretationAt),
 });
 
 const mapRecordings = (data: Record<string, RawRecording>): RecordingItem[] =>
@@ -310,34 +332,51 @@ export const appendRecordingChunk = async (
   const timing = getTiming(chunk);
   if (!timing || timing.sampleCount === 0) return;
 
-  await update(ref(rtdb, `records/${session.key}`), {
-    [`data/${Math.round(chunk.startMillis)}`]: toRawChunk(chunk),
-    updatedAt: Date.now(),
-  });
+  // Write the chunk directly at its own path so the security rules can keep
+  // existing chunks immutable (append-only) even for non-master users.
+  await set(
+    ref(rtdb, `records/${session.key}/data/${Math.round(chunk.startMillis)}`),
+    toRawChunk(chunk)
+  );
+  await set(ref(rtdb, `records/${session.key}/updatedAt`), Date.now());
 };
 
 export const finishRecordingSession = async (
   session: RecordingSession,
   summary: RecordingSummary | null
 ): Promise<void> => {
-  const durationMs = summary?.sampleIntervalMs
-    ? Math.max(0, summary.endMillis - summary.startMillis + summary.sampleIntervalMs)
-    : 0;
-  await update(ref(rtdb, `records/${session.key}`), {
-    durationMs,
-    sampleCount: summary?.sampleCount ?? 0,
-    sampleRateHz: summary?.sampleIntervalMs
-      ? 1000 / summary.sampleIntervalMs
-      : null,
-    updatedAt: Date.now(),
-  });
-
-  await update(ref(rtdb, `devices/${session.deviceId}`), {
-    isRecording: false,
-    // Empty string instead of null so the existing recordingKey validation
-    // (newData.isString()) accepts the write without a rules redeploy.
-    recordingKey: "",
-  });
+  try {
+    // Only overwrite timing metadata when this client actually buffered samples.
+    // A null summary happens when stopping from a reloaded/second client; in that
+    // case we must not reset duration/sampleCount to zero.
+    if (summary?.sampleIntervalMs) {
+      const durationMs = Math.max(
+        0,
+        summary.endMillis - summary.startMillis + summary.sampleIntervalMs
+      );
+      // Write individual fields so the rules can gate them per-path for
+      // non-master users (a write at the record root is master-only).
+      await Promise.all([
+        set(ref(rtdb, `records/${session.key}/durationMs`), durationMs),
+        set(
+          ref(rtdb, `records/${session.key}/sampleCount`),
+          summary.sampleCount ?? 0
+        ),
+        set(
+          ref(rtdb, `records/${session.key}/sampleRateHz`),
+          1000 / summary.sampleIntervalMs
+        ),
+        set(ref(rtdb, `records/${session.key}/updatedAt`), Date.now()),
+      ]);
+    }
+  } finally {
+    await update(ref(rtdb, `devices/${session.deviceId}`), {
+      isRecording: false,
+      // Empty string instead of null so the existing recordingKey validation
+      // (newData.isString()) accepts the write without a rules redeploy.
+      recordingKey: "",
+    });
+  }
 };
 
 export const deleteRecording = async (recordKey: string): Promise<void> => {
@@ -357,6 +396,53 @@ export const deleteRecording = async (recordKey: string): Promise<void> => {
       | null;
     throw new Error(result?.error ?? "Failed to delete recording.");
   }
+};
+
+export type SavedInterpretation = {
+  readonly interpretation: string;
+  readonly interpretationBy?: string;
+  readonly interpretationByRole?: string;
+  readonly interpretationAt?: number;
+};
+
+export const saveRecordingInterpretation = async (
+  recordKey: string,
+  interpretation: string
+): Promise<SavedInterpretation> => {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) {
+    throw new Error("Authentication session is not available.");
+  }
+
+  const response = await fetch(
+    `/api/records/${encodeURIComponent(recordKey)}/interpretation`,
+    {
+      method: "PATCH",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ interpretation }),
+    }
+  );
+
+  if (!response.ok) {
+    const result = (await response.json().catch(() => null)) as
+      | { error?: string }
+      | null;
+    throw new Error(result?.error ?? "Failed to save interpretation.");
+  }
+
+  const result = (await response.json().catch(() => null)) as
+    | SavedInterpretation
+    | null;
+
+  return {
+    interpretation: result?.interpretation ?? interpretation.trim(),
+    interpretationBy: result?.interpretationBy,
+    interpretationByRole: result?.interpretationByRole,
+    interpretationAt: result?.interpretationAt,
+  };
 };
 
 export const getRecordingData = async (recordKey: string): Promise<RawEcgRecordData | null> => {

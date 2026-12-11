@@ -1,6 +1,7 @@
 "use client";
 
 import type { DeviceCard } from "@/types/device";
+import { UserPlusIcon } from "@heroicons/react/24/outline";
 import StatusBadge from "@/components/common/StatusBadge";
 import AssignmentModal from "@/components/device/AssignmentModal";
 import { DEVICE_OFFLINE_THRESHOLD_MS } from "@/constants/device";
@@ -50,8 +51,9 @@ export default function DeviceListView({
           <button
             type="button"
             onClick={() => onOpenAssignment(null)}
-            className="w-fit rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-85"
+            className="inline-flex w-fit items-center gap-2 rounded-md bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-85"
           >
+            <UserPlusIcon className="h-4 w-4" />
             Create Assignment
           </button>
         )}

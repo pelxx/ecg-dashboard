@@ -7,10 +7,12 @@ import {
   browserSessionPersistence,
 } from "firebase/auth";
 import { auth } from "@/lib/firebase";
+import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { user, loading: authLoading, error: authError } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,7 +36,7 @@ export default function LoginPage() {
         password
       );
 
-      router.push("/devices");
+      // Navigation happens in the effect below once the profile is verified.
     } catch (err: unknown) {
       console.error(err);
       setError("Incorrect email or password");
@@ -42,6 +44,15 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
+
+  // If the user is already signed in (e.g. they were sent back here by a
+  // transient auth race), forward them to the dashboard instead of leaving
+  // them stuck on the login form.
+  useEffect(() => {
+    if (!authLoading && user && !authError) {
+      router.replace("/devices");
+    }
+  }, [authError, authLoading, router, user]);
 
   useEffect(() => {
     if (error) {
@@ -161,7 +172,7 @@ export default function LoginPage() {
           </div>
 
           {/* Error */}
-          {error && (
+          {(error || authError) && (
             <div className="mb-5 flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3">
               <span className="mt-0.5 text-red-400">!</span>
 
@@ -171,7 +182,7 @@ export default function LoginPage() {
                 </p>
 
                 <p className="mt-0.5 text-xs text-red-400/80">
-                  {error}
+                  {error || authError}
                 </p>
               </div>
             </div>

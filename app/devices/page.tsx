@@ -90,9 +90,14 @@ function DevicesContent() {
 const handleManualSave = useCallback(
   async (deviceId: string) => {
     const snapshot = getBufferSnapshot(deviceId);
+    const isEmpty =
+      !snapshot ||
+      (snapshot.lead1.length === 0 &&
+        snapshot.lead2.length === 0 &&
+        snapshot.lead3.length === 0);
 
-    if (!snapshot) {
-      alert("Buffer kosong");
+    if (isEmpty) {
+      alert("Buffer is empty. Wait for live data before saving a snapshot.");
       return;
     }
 
@@ -102,9 +107,19 @@ const handleManualSave = useCallback(
       return;
     }
 
-    await saveSnapshot(deviceId, snapshot, toRecordingPatient(device.assignment));
-
-    alert("Snapshot berhasil disimpan.");
+    try {
+      await saveSnapshot(
+        deviceId,
+        snapshot,
+        toRecordingPatient(device.assignment)
+      );
+      alert("Snapshot saved successfully.");
+    } catch (error) {
+      console.error("Failed to save snapshot:", error);
+      alert(
+        error instanceof Error ? error.message : "Failed to save snapshot."
+      );
+    }
   },
   [devices, getBufferSnapshot]
 );

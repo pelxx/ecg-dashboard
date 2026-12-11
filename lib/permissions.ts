@@ -18,6 +18,7 @@ export type PermissionKey =
   | "viewRecordingHistory"
   | "downloadRecordings"
   | "deleteRecordings"
+  | "editInterpretation"
   | "viewReports";
 
 export type PermissionSet = Record<PermissionKey, boolean>;
@@ -38,6 +39,7 @@ const doctorPermissions: PermissionSet = {
   viewRecordingHistory: true,
   downloadRecordings: true,
   deleteRecordings: false,
+  editInterpretation: true,
   viewReports: true,
 };
 
@@ -58,12 +60,14 @@ export const permissions: Record<UserRole, PermissionSet> = {
     viewRecordingHistory: true,
     downloadRecordings: true,
     deleteRecordings: true,
+    editInterpretation: true,
     viewReports: true,
   },
   doctor: doctorPermissions,
   nurse: {
     ...doctorPermissions,
     manageAssignments: true,
+    editInterpretation: false,
     viewReports: false,
   },
 };

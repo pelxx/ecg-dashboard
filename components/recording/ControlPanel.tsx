@@ -11,7 +11,7 @@ type Props = {
     deviceId: string,
     shouldRecord: boolean
   ) => Promise<void>;
-  readonly onManualSave: (deviceId: string) => void;
+  readonly onManualSave: (deviceId: string) => Promise<void>;
   readonly onClearBuffer: (deviceId: string) => void;
   readonly onReconnectMQTT: () => void;
   readonly onResetDevice: (deviceId: string) => void;
@@ -33,6 +33,7 @@ const ControlPanel = memo(function ControlPanel({
 }: Props) {
   const { isRecording, loading } = useRecordingStatus(deviceId);
   const [processing, setProcessing] = useState(false);
+  const [snapshotSaving, setSnapshotSaving] = useState(false);
 
   const handleRecordToggle = async () => {
     if (!canRecord) {
@@ -58,7 +59,7 @@ const ControlPanel = memo(function ControlPanel({
     }
   };
 
-  const handleSnapshot = () => {
+  const handleSnapshot = async () => {
     if (!canSaveSnapshot) {
       alert("You do not have permission to save snapshots.");
       return;
@@ -69,7 +70,15 @@ const ControlPanel = memo(function ControlPanel({
       return;
     }
 
-    onManualSave(deviceId);
+    setSnapshotSaving(true);
+    try {
+      await onManualSave(deviceId);
+    } catch (error) {
+      // The page-level handler already surfaces the message to the user.
+      console.error("Failed to save snapshot:", error);
+    } finally {
+      setSnapshotSaving(false);
+    }
   };
 
   const secondaryButton =
@@ -98,10 +107,16 @@ const ControlPanel = memo(function ControlPanel({
           <button
             type="button"
             onClick={handleSnapshot}
-            disabled={processing || isRecording || !canSaveSnapshot || !hasAssignment}
+            disabled={
+              processing ||
+              snapshotSaving ||
+              isRecording ||
+              !canSaveSnapshot ||
+              !hasAssignment
+            }
             className={`${secondaryButton} border-[var(--primary)] text-[var(--primary)]`}
           >
-            Snapshot
+            {snapshotSaving ? "Saving..." : "Snapshot"}
           </button>
 
           <button

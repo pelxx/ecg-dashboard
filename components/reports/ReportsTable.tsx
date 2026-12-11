@@ -52,7 +52,7 @@ export default function ReportsTable({
             {reports.length === 0 ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={6}
                   className="py-10 text-center text-[var(--text-secondary)]"
                 >
                   {emptyMessage}

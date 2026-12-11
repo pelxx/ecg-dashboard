@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import ProtectedPage from "@/components/auth/ProtectedPage";
 import AppShell from "@/components/layout/AppShell";
@@ -27,7 +28,12 @@ function DashboardContent() {
     invalidPayloadCount,
   } = useRealtimeMQTT();
 
-  const now = Date.now();
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const onlineCount = devices.filter((device) => {
     const lastSeen = lastDeviceActivity[device.key] ?? device.lastSeen;

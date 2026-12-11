@@ -30,7 +30,7 @@ type Props = {
   readonly permissions: PermissionSet | null;
   readonly onBack: () => void;
   readonly onRecordToggle: (deviceId: string, status: boolean) => Promise <void>;
-  readonly onManualSave: (deviceId: string) => void;
+  readonly onManualSave: (deviceId: string) => Promise<void>;
   readonly onClearBuffer: (deviceId: string) => void;
   readonly onReconnectMQTT: () => void;
   readonly onResetDevice: (deviceId: string) => void;

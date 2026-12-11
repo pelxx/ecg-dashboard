@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { format } from "date-fns";
 import {
   ArrowDownTrayIcon,
+  ClipboardDocumentCheckIcon,
   TrashIcon,
   XMarkIcon,
 } from "@heroicons/react/24/outline";
@@ -30,6 +31,19 @@ type Props = {
   readonly deleting: boolean;
   readonly canDelete: boolean;
   readonly canDownload: boolean;
+};
+
+const roleLabel = (role?: string): string => {
+  if (role === "doctor") return "Doctor";
+  if (role === "master") return "Master";
+  if (role === "nurse") return "Nurse";
+  return "";
+};
+
+const getInitials = (name?: string): string => {
+  const words = (name ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 2);
+  const initials = words.map((word) => word[0]?.toUpperCase() ?? "").join("");
+  return initials || "?";
 };
 
 const getCsvFileName = (report: RecordingItem): string => {
@@ -203,6 +217,43 @@ export default function ReportDetailModal({
                   }
                 />
               </div>
+
+              {detail.interpretation ? (
+                <div className="mt-4 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface-secondary)]">
+                  <div className="flex items-start gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--primary)] text-white">
+                      <span className="text-xs font-bold">
+                        {getInitials(detail.interpretationBy)}
+                      </span>
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ClipboardDocumentCheckIcon className="h-4 w-4 text-[var(--text-secondary)]" />
+                        <p className="text-sm font-semibold text-[var(--foreground)]">
+                          Clinical Interpretation
+                        </p>
+                        {roleLabel(detail.interpretationByRole) ? (
+                          <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                            {roleLabel(detail.interpretationByRole)}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                        Edited by{" "}
+                        <span className="font-semibold text-[var(--foreground)]">
+                          {detail.interpretationBy ?? "Unknown"}
+                        </span>
+                        {detail.interpretationAt
+                          ? ` · ${formatDateTime(detail.interpretationAt)}`
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <p className="whitespace-pre-wrap p-4 text-sm leading-relaxed text-[var(--foreground)]">
+                    {detail.interpretation}
+                  </p>
+                </div>
+              ) : null}
 
               <div className="mt-6 space-y-4">
                 {hasEcgData ? (

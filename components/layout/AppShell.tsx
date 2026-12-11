@@ -5,11 +5,24 @@ import Link from "next/link";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import {
+  CpuChipIcon,
+  DocumentChartBarIcon,
+  HomeIcon,
+  UsersIcon,
+} from "@heroicons/react/24/outline";
 import { auth } from "@/lib/firebase";
 import { navigationItems } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeMQTT } from "@/components/realtime/MQTTProvider";
 import ThemeToggle from "@/components/common/ThemeToggle";
+
+const NAV_ICONS = {
+  "/dashboard": HomeIcon,
+  "/devices": CpuChipIcon,
+  "/users": UsersIcon,
+  "/reports": DocumentChartBarIcon,
+} as const;
 
 type Props = {
   children: ReactNode;
@@ -99,8 +112,8 @@ export default function AppShell({ children }: Props) {
 
   return (
     <main className="min-h-screen bg-[var(--background)] text-[var(--foreground)] transition-colors duration-200">
-      <header className="border-b border-[var(--border)] bg-[var(--surface)] px-6 py-3 transition-colors duration-200">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto_1fr] md:items-center">
+      <header className="border-b border-[var(--border)] bg-[var(--surface)] px-4 py-3 transition-colors duration-200 sm:px-6">
+        <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:items-center">
           <div className="flex min-w-0 items-center gap-3 justify-self-start">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-emerald-500/30 bg-emerald-500/10">
               <svg
@@ -135,17 +148,19 @@ export default function AppShell({ children }: Props) {
               const active =
                 pathname === item.href ||
                 pathname.startsWith(`${item.href}/`);
+              const Icon = NAV_ICONS[item.href as keyof typeof NAV_ICONS];
 
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-md px-3 py-1.5 text-sm transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors ${
                     active
                       ? "bg-[var(--primary)] text-white"
                       : "bg-[var(--surface-secondary)] text-[var(--foreground)] hover:opacity-80"
                   }`}
                 >
+                  {Icon ? <Icon className="h-4 w-4" /> : null}
                   {item.label}
                 </Link>
               );
@@ -157,7 +172,7 @@ export default function AppShell({ children }: Props) {
 
             <button
               onClick={handleSignOut}
-              className="rounded-md border border-[var(--border)] px-3 py-1.5 text-sm text-[var(--foreground)] transition-colors hover:bg-[var(--surface-secondary)]"
+              className="rounded-md border border-red-500/40 px-3 py-1.5 text-sm font-medium text-red-600 transition-colors hover:bg-red-500/10 dark:text-red-400"
             >
               Logout
             </button>

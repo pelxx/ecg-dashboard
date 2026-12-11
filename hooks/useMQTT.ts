@@ -152,14 +152,31 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
     return next;
   }, []);
 
+  const appendChunkWithRetry = useCallback(
+    async (session: RecordingSession, chunk: RecordingChunk) => {
+      try {
+        await appendRecordingChunk(session, chunk);
+      } catch (error) {
+        // Chunk keys are deterministic, so retrying the same write is idempotent.
+        console.error("Failed to append recording chunk, retrying:", error);
+        await appendRecordingChunk(session, chunk);
+      }
+    },
+    []
+  );
+
   const flushRecordingChunk = useCallback(async (deviceId: string) => {
     const runtime = recordingRuntimesRef.current[deviceId];
     if (!runtime || !hasChunkSamples(runtime.chunk)) return;
 
     const chunk = runtime.chunk;
     runtime.chunk = null;
-    await enqueueWrite(deviceId, () => appendRecordingChunk(runtime.session, chunk));
-  }, [enqueueWrite]);
+    try {
+      await enqueueWrite(deviceId, () => appendChunkWithRetry(runtime.session, chunk));
+    } catch (error) {
+      console.error("Failed to flush recording chunk:", error);
+    }
+  }, [appendChunkWithRetry, enqueueWrite]);
 
   const startRecording = useCallback(async (deviceId: string, patient: RecordingPatient) => {
     if (!patient.patientId) {
@@ -186,21 +203,50 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
     recordingStatusesRef.current = nextStatus;
     setRecordingStatuses(nextStatus);
 
-    await setRecordingStatus(deviceId, false);
-    if (!runtime) return;
-    await flushRecordingChunk(deviceId);
-    await (writeQueuesRef.current[deviceId] ?? Promise.resolve());
-    await finishRecordingSession(runtime.session, runtime.summary);
-    delete recordingRuntimesRef.current[deviceId];
+    try {
+      await setRecordingStatus(deviceId, false);
+    } finally {
+      if (runtime) {
+        await flushRecordingChunk(deviceId);
+        await (writeQueuesRef.current[deviceId] ?? Promise.resolve()).catch(
+          () => undefined
+        );
+        try {
+          await finishRecordingSession(runtime.session, runtime.summary);
+        } catch (error) {
+          console.error("Failed to finalize recording:", error);
+        }
+        delete recordingRuntimesRef.current[deviceId];
+      }
+    }
   }, [flushRecordingChunk]);
 
   const flushRecordings = useCallback(async () => {
-    await Promise.all(Object.keys(recordingRuntimesRef.current).map(flushRecordingChunk));
-    await Promise.all(Object.values(writeQueuesRef.current));
+    const deviceIds = Object.keys(recordingRuntimesRef.current);
+    await Promise.all(deviceIds.map((deviceId) => flushRecordingChunk(deviceId)));
+    await Promise.all(
+      Object.values(writeQueuesRef.current).map((queue) =>
+        queue.catch(() => undefined)
+      )
+    );
+
+    for (const deviceId of deviceIds) {
+      const runtime = recordingRuntimesRef.current[deviceId];
+      if (!runtime) continue;
+
+      try {
+        await finishRecordingSession(runtime.session, runtime.summary);
+      } catch (error) {
+        console.error("Failed to finalize recording on flush:", error);
+      }
+      delete recordingRuntimesRef.current[deviceId];
+    }
   }, [flushRecordingChunk]);
 
   useEffect(() => {
     if (!enabled) {
+      // Best effort: finalize anything still open (e.g. token expiry).
+      void flushRecordings();
       recordingStatusesRef.current = {};
       setRecordingStatuses({});
       return;
@@ -210,7 +256,18 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
       recordingStatusesRef.current = statuses;
       setRecordingStatuses(statuses);
     });
-  }, [enabled]);
+  }, [enabled, flushRecordings]);
+
+  useEffect(() => {
+    if (!enabled) return;
+
+    const handlePageHide = () => {
+      void flushRecordings();
+    };
+
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
+  }, [enabled, flushRecordings]);
 
   useEffect(() => {
     if (!enabled) {
@@ -241,7 +298,7 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
         const chunkSequence = packet.chunkSeq;
         const sequenceState = sequenceRef.current[packet.deviceId];
         if (chunkSequence !== null && sequenceState) {
-          const rebooted = chunkSequence === 0 && packet.startMillis > sequenceState.startMillis;
+          const rebooted = chunkSequence === 0 && sequenceState.sequence > 0;
           if (rebooted) {
             setDeviceRebootCount((previous) => ({ ...previous, [packet.deviceId]: (previous[packet.deviceId] ?? 0) + 1 }));
           } else if (chunkSequence <= sequenceState.sequence) {
@@ -293,8 +350,10 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
             const previousChunk = runtime.chunk;
             runtime.chunk = nextChunk;
             void enqueueWrite(packet.deviceId, () =>
-              appendRecordingChunk(runtime.session, previousChunk)
-            );
+              appendChunkWithRetry(runtime.session, previousChunk)
+            ).catch((error) => {
+              console.error("Failed to append recording chunk:", error);
+            });
           } else if (!runtime.chunk) {
             runtime.chunk = nextChunk;
           } else {
@@ -306,8 +365,16 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
             };
           }
           runtime.summary = mergeSummary(runtime.summary, nextChunk);
-          if (runtime.chunk && packet.startMillis - runtime.chunk.startMillis >= RECORDING_FLUSH_MS) {
-            void flushRecordingChunk(packet.deviceId);
+          const pending = runtime.chunk;
+          if (pending) {
+            const pendingSamples = Math.max(
+              pending.lead1.length,
+              pending.lead2.length,
+              pending.lead3.length
+            );
+            if (pendingSamples * pending.sampleIntervalMs >= RECORDING_FLUSH_MS) {
+              void flushRecordingChunk(packet.deviceId);
+            }
           }
         }
 
@@ -327,7 +394,7 @@ export const useMQTT = ({ paperSpeed, enabled = true }: UseMQTTOptions) => {
       service.cleanup();
       serviceRef.current = null;
     };
-  }, [enabled, enqueueWrite, flushRecordingChunk]);
+  }, [enabled, appendChunkWithRetry, enqueueWrite, flushRecordingChunk]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
