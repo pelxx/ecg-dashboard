@@ -68,7 +68,8 @@ export const permissions: Record<UserRole, PermissionSet> = {
     ...doctorPermissions,
     manageAssignments: true,
     editInterpretation: false,
-    viewReports: false,
+    viewReports: true,
+    downloadRecordings: false,
   },
 };
 
