@@ -13,6 +13,7 @@ import ECGCanvas from "@/components/ecg/ECGCanvas";
 import MedicalCard from "@/components/common/MedicalCard";
 import StatusBadge from "@/components/common/StatusBadge";
 import type { MQTTConnectionState } from "@/types/mqtt";
+import { PATIENT_UNASSIGNED_LABEL } from "@/utils/patient";
 
 type Props = {
   readonly selectedKey: string;
@@ -69,14 +70,24 @@ export default function DeviceMonitorView({
   onGridChange,
   onLeadToggle,
 }: Props) {
-  
+  const patientId = patient.assignment.patientId.trim();
+  const patientName =
+    patient.nama &&
+    patient.nama !== "Belum ditugaskan" &&
+    patient.nama !== PATIENT_UNASSIGNED_LABEL
+      ? patient.nama
+      : "";
+
 return (
   <section className="space-y-5 p-6 text-[var(--foreground)]">
     <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
       <div>
         <h1 className="text-2xl font-bold text-[var(--success)]">
-          {patient.nama}
+          {patientId || PATIENT_UNASSIGNED_LABEL}
         </h1>
+        <p className="text-sm text-[var(--text-secondary)]">
+          {[patientName, patient.deviceId].filter(Boolean).join(" · ")}
+        </p>
         <p className="text-sm text-[var(--text-secondary)]">
           MQTT {connectionState.status}
           {connectionState.error ? ` - ${connectionState.error}` : ""}

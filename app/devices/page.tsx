@@ -170,14 +170,16 @@ const handleManualSave = useCallback(
     );
   }
 
-  if (!selectedKey) {
+  if (!selectedKey || !permissions?.viewECG) {
     return (
       <AppShell>
         <DeviceListView
           devices={devices}
           lastDeviceActivity={lastDeviceActivity}
+          liveBPM={liveBPM}
           deviceError={deviceError}
           canManageAssignments={Boolean(permissions?.manageAssignments)}
+          canViewECG={Boolean(permissions?.viewECG)}
           assignmentOpen={assignmentOpen}
           selectedDevice={selectedDevice}
           onOpenDevice={(deviceKey) => router.push(`/devices?key=${deviceKey}`)}

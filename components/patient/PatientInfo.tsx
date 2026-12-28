@@ -5,6 +5,10 @@ import MedicalCard from "@/components/common/MedicalCard";
 import StatusBadge from "@/components/common/StatusBadge";
 import type { PatientProfile } from "@/types/patient";
 import { getBpmTone } from "@/utils/ecg";
+import {
+  formatGender,
+  PATIENT_UNASSIGNED_LABEL,
+} from "@/utils/patient";
 
 type Props = {
   readonly patient: PatientProfile;
@@ -19,17 +23,17 @@ const PatientInfo = memo(function PatientInfo({
   bpm,
   isRecording,
 }: Props) {
-  const gender =
-    patient.gender === "Laki-laki"
-      ? "Male"
-      : patient.gender === "Perempuan"
-        ? "Female"
-        : patient.gender || "--";
+  const patientId = patient.patientId.trim();
+  const patientName =
+    patient.patientName &&
+    patient.patientName !== "Belum ditugaskan" &&
+    patient.patientName !== PATIENT_UNASSIGNED_LABEL
+      ? patient.patientName
+      : "";
   const rows = [
-    ["Patient ID", patient.patientId],
     ["Device ID", deviceId],
     ["Age", Number.isFinite(patient.age) ? `${patient.age} years` : "--"],
-    ["Gender", gender],
+    ["Gender", formatGender(patient.gender)],
   ] as const;
 
   return (
@@ -44,13 +48,13 @@ const PatientInfo = memo(function PatientInfo({
     >
       <div className="mb-4">
         <p className="text-lg font-semibold text-[var(--foreground)]">
-          {patient.patientName === "Belum ditugaskan"
-            ? "Unassigned"
-            : patient.patientName}
+          {patientId || PATIENT_UNASSIGNED_LABEL}
         </p>
-        <p className="font-mono text-xs text-[var(--text-secondary)]">
-          {patient.patientId}
-        </p>
+        {patientName ? (
+          <p className="text-xs text-[var(--text-secondary)]">
+            {patientName}
+          </p>
+        ) : null}
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">

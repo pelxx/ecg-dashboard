@@ -7,9 +7,11 @@ import AppShell from "@/components/layout/AppShell";
 import MedicalCard from "@/components/common/MedicalCard";
 import StatusBadge from "@/components/common/StatusBadge";
 import { useDevices } from "@/hooks/useDevices";
+import { useAuth } from "@/hooks/useAuth";
 import { useRealtimeMQTT } from "@/components/realtime/MQTTProvider";
 import { DEVICE_OFFLINE_THRESHOLD_MS } from "@/constants/device";
 import { formatTime } from "@/utils/time";
+import { formatGender, PATIENT_UNASSIGNED_LABEL } from "@/utils/patient";
 
 export default function DashboardPage() {
   return (
@@ -20,6 +22,7 @@ export default function DashboardPage() {
 }
 
 function DashboardContent() {
+  const { permissions } = useAuth();
   const { devices, loading, error } = useDevices();
   const {
     liveBPM,
@@ -108,7 +111,7 @@ function DashboardContent() {
               <table className="w-full min-w-[760px] text-sm text-[var(--foreground)]">
                 <thead className="border-b border-[var(--border)] text-left text-[var(--text-secondary)]">
                   <tr>
-                    <th className="py-3 font-medium">Patient</th>
+                    <th className="py-3 font-medium">Patient ID</th>
                     <th className="py-3 font-medium">Device</th>
                     <th className="py-3 font-medium">BPM</th>
                     <th className="py-3 font-medium">Status</th>
@@ -126,6 +129,18 @@ function DashboardContent() {
                       lastSeen &&
                         now - lastSeen < DEVICE_OFFLINE_THRESHOLD_MS
                     );
+                    const patientId = device.assignment.patientId.trim();
+                    const patientName =
+                      device.nama && device.nama !== "Belum ditugaskan"
+                        ? device.nama
+                        : "";
+                    const companion = [
+                      patientName,
+                      formatGender(device.jenis_kelamin),
+                      `${device.umur} years`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ");
 
                     return (
                       <tr
@@ -133,12 +148,14 @@ function DashboardContent() {
                         className="transition-colors hover:bg-[var(--surface-secondary)]"
                       >
                         <td className="py-3 pr-3">
-                          <p className="font-medium text-[var(--foreground)]">
-                            {device.nama}
+                          <p className="font-semibold text-[var(--foreground)]">
+                            {patientId || PATIENT_UNASSIGNED_LABEL}
                           </p>
-                          <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                            {device.jenis_kelamin} - {device.umur} years
-                          </p>
+                          {patientId ? (
+                            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                              {companion}
+                            </p>
+                          ) : null}
                         </td>
 
                         <td className="py-3 pr-3 font-mono text-xs text-[var(--text-secondary)]">
@@ -161,12 +178,18 @@ function DashboardContent() {
                         </td>
 
                         <td className="py-3 text-right">
-                          <Link
-                            href={`/devices?key=${device.key}`}
-                            className="inline-flex items-center justify-center rounded-md bg-[var(--primary)] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
-                          >
-                            Open Monitor
-                          </Link>
+                          {permissions?.viewECG ? (
+                            <Link
+                              href={`/devices?key=${device.key}`}
+                              className="inline-flex items-center justify-center rounded-md bg-[var(--primary)] px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--primary)]"
+                            >
+                              Open Monitor
+                            </Link>
+                          ) : (
+                            <span className="text-xs text-[var(--text-secondary)]">
+                              --
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );

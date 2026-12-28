@@ -28,7 +28,7 @@ export default function ReportsTable({
           <thead className="border-b border-[var(--border)] text-[var(--text-secondary)]">
             <tr>
               <th className="px-4 py-3 text-left font-medium">
-                Device ID
+                Device
               </th>
               <th className="px-4 py-3 text-left font-medium">
                 Patient

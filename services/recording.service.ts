@@ -24,6 +24,7 @@ export interface RecordingPatient {
 
 export interface RecordingItem {
   readonly key: string;
+  readonly recordId: string;
   readonly createdAt: number;
   readonly note: string;
   readonly deviceId: string;
@@ -67,6 +68,7 @@ export interface DeviceRecordingStatus {
 }
 
 type RawRecording = {
+  readonly recordId?: unknown;
   readonly createdAt?: unknown;
   readonly note?: unknown;
   readonly deviceId?: unknown;
@@ -156,6 +158,10 @@ const toOptionalNumber = (value: unknown): number | undefined => {
  */
 const normalizeRecording = (key: string, value: RawRecording): RecordingItem => ({
   key,
+  recordId:
+    typeof value.recordId === "string" && value.recordId.trim()
+      ? value.recordId
+      : key,
   createdAt: toFiniteTimestamp(value.createdAt),
   note:
     typeof value.note === "string" && value.note.trim()
@@ -303,6 +309,7 @@ export const createRecordingSession = async (
   // Write to each path directly. A multi-path update at the database root is
   // rejected by the rules, which deny writes at "/".
   await set(ref(rtdb, `records/${session.key}`), {
+    recordId: session.key,
     createdAt: session.createdAt,
     note: "ECG Recording",
     deviceId,
@@ -480,6 +487,7 @@ export const saveSnapshot = async (
     ...snapshot,
   };
   await set(recordRef, {
+    recordId: recordRef.key,
     createdAt: Date.now(),
     note: "Manual Snapshot",
     deviceId,
